@@ -35,3 +35,12 @@ Record device model, Android version, APK commit, result and logcat excerpts wit
 - Trigger recovery with a test-only inaccessible database and confirm the same authentication requirements apply.
 - Enter DELETE, the correct app PIN and device credential. Verify app closes, relaunch shows fresh onboarding, old records/model/settings are absent and old app keys are no longer usable. Check exported backup and Health Connect source records remain.
 - Repeat with no app PIN configured; device credential remains required. Rotate the device or background during authorization; an interrupted authorization must not delete data.
+
+## In-app model catalogue acceptance tests
+
+- On an ARM64 phone, verify displayed RAM, available storage, hardware and CPU cores, then compare the recommended option with actual resource readings.
+- Tap Download for any eligible public model. Confirm no browser or account prompt opens, progress and cancellation work, a valid checksum is required and the package activates. Repeat with every public model on a suitable device.
+- Test network loss, insufficient storage, changed checksum and low RAM; no incomplete package should be usable. Retry starts a fresh transfer.
+- Verify short-context models still answer with longer conversation histories trimmed, and extended-context models handle more context.
+- Switch downloaded models, restart and chat in airplane mode. Existing Gemma installations should remain usable if compatible. A failed or interrupted activation must not be shown as ready.
+- Test with no model fitting current resources; no forced recommendation and model-free onboarding remain available. Record actual peak memory, inference speed and device details before making compatibility claims.

@@ -21,13 +21,18 @@ On Windows use `gradlew.bat`. A successful debug build normally writes an APK to
 
 ## Local model setup
 
-The catalogue targets MediaPipe-compatible Gemma 3 1B packages. Arbitrary GGUF models are not offered.
+The app downloads public model packages directly through onboarding or Profile → AI Model Management. No Hugging Face account, browser redirect or manual file selection is required for the four public options. Use Wi-Fi, choose an eligible model, and keep the setup screen open until download and verification finish. You can also skip AI setup to use non-AI wellness features.
 
-1. Visit [Gemma3-1B-IT on Hugging Face](https://huggingface.co/litert-community/Gemma3-1B-IT/tree/main).
-2. Sign in and accept the applicable Gemma license. Download `Gemma3-1B-IT_multi-prefill-seq_q4_block128_ekv4096.task` using the browser.
-3. In NeuroGen's model screen, import the downloaded file and activate it. Activation errors are shown instead of marking a failed model as ready.
+| Model | Approximate download | Context | Estimated total RAM class |
+| --- | --- | --- | --- |
+| Qwen 2.5 0.5B Q8 | 547 MB | 1280 tokens | 4 GB |
+| Qwen 2.5 1.5B Q8 Compact | 1.6 GB | 1280 tokens | 6 GB |
+| Qwen 2.5 1.5B Q8 Extended | 1.6 GB | 4096 tokens | 8 GB |
+| Phi-4 Mini 3.8B Q8 | 3.91 GB | 4096 tokens | 12 GB or more (experimental) |
 
-The model is not bundled. Initial acquisition needs internet access; inference is intended to run locally after activation. Device compatibility must be tested. Model-free onboarding supports non-AI wellness features. A local SHA-256 receipt detects file changes; it is not a publisher signature or an independently authenticated checksum. Previously imported models need to be removed and reimported.
+The app checks actual total RAM, available RAM, 64-bit ARM hardware and free storage (including a reserve). Requirements are conservative estimates, not guaranteed device benchmarks. A refresh can change the recommendation. Oversized models are not enabled for download. Models are not bundled; internet is needed for initial acquisition only. Previously installed Gemma is retained, but new gated Gemma downloads are not offered.
+
+Public model downloads use the [Qwen 0.5B](https://huggingface.co/litert-community/Qwen2.5-0.5B-Instruct/tree/main), [Qwen 1.5B](https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/tree/main) and [Phi-4 Mini](https://huggingface.co/litert-community/Phi-4-mini-instruct/tree/main) LiteRT Community packages (Apache-2.0 and MIT respectively). Model-specific published SHA-256 values are checked before installation and before inference. Local legacy Gemma receipts only detect local changes. A checksum mismatch blocks installation. All options require real-device inference testing; no clinical effectiveness or device speed is claimed.
 
 ## Data and permissions
 
