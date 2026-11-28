@@ -2,140 +2,120 @@ package com.vimalchaudhary07.neurogenai.wearable
 
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.records.HeartRateRecord
-import androidx.health.connect.client.records.OxygenSaturationRecord
-import androidx.health.connect.client.records.SleepSessionRecord
-import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.*
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.reflect.KClass
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
 @Singleton
 class WearableRepository @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) {
-    // LazyThreadSafetyMode.NONE: WearableViewModel calls this from a single coroutine only.
-    // The default SYNCHRONIZED mode was causing spurious monitor contention logged as
-    // "Long monitor contention with owner arch_disk_io_0" — unnecessary overhead.
-    private val client: HealthConnectClient? by lazy(LazyThreadSafetyMode.NONE) {
-        try {
-            if (HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE) {
-                HealthConnectClient.getOrCreate(context)
-            } else {
-                null
-            }
-        } catch (e: Exception) {
-            null
-        }
+    companion object {
+        val READ_PERMISSIONS = setOf(
+            HealthPermission.getReadPermission(HeartRateRecord::class),
+            HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
+            HealthPermission.getReadPermission(StepsRecord::class),
+            HealthPermission.getReadPermission(SleepSessionRecord::class),
+            HealthPermission.getReadPermission(OxygenSaturationRecord::class),
+        )
     }
 
+    fun isAvailable(): Boolean = try {
+        HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
+    } catch (_: Exception) { false }
 
-    fun isAvailable(): Boolean =
-        try {
-            HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
-        } catch (e: Exception) {
-            false
-        }
+    private fun client(): HealthConnectClient? =
+        if (isAvailable()) HealthConnectClient.getOrCreate(context) else null
 
-    suspend fun getLatestHeartRate(): Int? {
-        val c = client ?: return null
-        return try {
-            val end = Instant.now()
-            val start = end.minus(1, ChronoUnit.HOURS)
-            val response = c.readRecords(
-                ReadRecordsRequest(
-                    recordType = HeartRateRecord::class,
-                    timeRangeFilter = TimeRangeFilter.between(start, end),
-                ),
-            )
-            response.records.lastOrNull()?.samples?.lastOrNull()?.beatsPerMinute?.toInt()
-        } catch (e: Exception) {
-            null
-        }
+    suspend fun grantedPermissions(): Set<String> =
+        client()?.permissionController?.getGrantedPermissions().orEmpty().intersect(READ_PERMISSIONS)
+
+    suspend fun revokePermissions() {
+        client()?.permissionController?.revokeAllPermissions()
     }
 
-    suspend fun getTodaySteps(): Int {
-        val c = client ?: return 0
-        return try {
-            val end = Instant.now()
-            val start = end.truncatedTo(ChronoUnit.DAYS)
-            val response = c.readRecords(
-                ReadRecordsRequest(
-                    recordType = StepsRecord::class,
-                    timeRangeFilter = TimeRangeFilter.between(start, end),
-                ),
-            )
-            response.records.sumOf { it.count }.toInt()
-        } catch (e: Exception) {
-            0
-        }
-    }
-
-    suspend fun getLatestSpO2(): Float? {
-        val c = client ?: return null
-        return try {
-            val end = Instant.now()
-            val start = end.minus(6, ChronoUnit.HOURS)
-            val response = c.readRecords(
-                ReadRecordsRequest(
-                    recordType = OxygenSaturationRecord::class,
-                    timeRangeFilter = TimeRangeFilter.between(start, end),
-                ),
-            )
-            response.records.lastOrNull()?.percentage?.value?.toFloat()
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    suspend fun getLastNightSleepHours(): Float? {
-        val c = client ?: return null
-        return try {
-            val end = Instant.now()
-            val start = end.minus(1, ChronoUnit.DAYS)
-            val response = c.readRecords(
-                ReadRecordsRequest(
-                    recordType = SleepSessionRecord::class,
-                    timeRangeFilter = TimeRangeFilter.between(start, end),
-                ),
-            )
-            val totalMs = response.records.sumOf {
-                it.endTime.toEpochMilli() - it.startTime.toEpochMilli()
-            }
-            if (totalMs > 0) totalMs.toFloat() / 3_600_000f else null
-        } catch (e: Exception) {
-            null
-        }
+    private suspend fun <T : Record> records(
+        client: HealthConnectClient, type: KClass<T>, start: Instant, end: Instant
+    ): List<T> {
+        val result = mutableListOf<T>()
+        var token: String? = null
+        do {
+            val response = client.readRecords(ReadRecordsRequest(
+                recordType = type, timeRangeFilter = TimeRangeFilter.between(start, end),
+                pageToken = token,
+            ))
+            result.addAll(response.records)
+            token = response.pageToken
+        } while (token != null)
+        return result
     }
 
     fun observeWearableData(): Flow<WearableSnapshot> = flow {
-        val heartRate = getLatestHeartRate()
-        val steps = getTodaySteps()
-        val spO2 = getLatestSpO2()
-        val sleep = getLastNightSleepHours()
-        emit(
-            WearableSnapshot(
-                heartRateBpm = heartRate,
-                stepCount = steps,
-                spO2Percent = spO2,
-                sleepHours = sleep,
-                isConnected = heartRate != null || steps > 0,
-            ),
-        )
+        val c = client() ?: throw IllegalStateException("Health Connect is unavailable.")
+        val granted = c.permissionController.getGrantedPermissions().intersect(READ_PERMISSIONS)
+        if (granted.isEmpty()) throw SecurityException("Grant Health Connect read access first.")
+        val now = Instant.now()
+        val localToday = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant()
+        suspend fun <T> permitted(permission: String, action: suspend () -> T): T? {
+            if (permission !in granted) return null
+            return try { action() } catch (e: CancellationException) { throw e }
+            catch (_: SecurityException) { null }
+            catch (_: Exception) { null }
+        }
+        val heartRate = permitted(HealthPermission.getReadPermission(HeartRateRecord::class)) {
+            records(c, HeartRateRecord::class, now.minus(1, ChronoUnit.HOURS), now)
+                .flatMap { it.samples }.maxByOrNull { it.time }?.beatsPerMinute?.toInt()
+        }
+        val hrv = permitted(HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class)) {
+            records(c, HeartRateVariabilityRmssdRecord::class, now.minus(24, ChronoUnit.HOURS), now)
+                .maxByOrNull { it.time }?.heartRateVariabilityMillis?.toFloat()
+        }
+        val steps = permitted(HealthPermission.getReadPermission(StepsRecord::class)) {
+            c.aggregate(AggregateRequest(
+                metrics = setOf(StepsRecord.COUNT_TOTAL),
+                timeRangeFilter = TimeRangeFilter.between(localToday, now),
+            ))[StepsRecord.COUNT_TOTAL]?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt()
+        }
+        val spO2 = permitted(HealthPermission.getReadPermission(OxygenSaturationRecord::class)) {
+            records(c, OxygenSaturationRecord::class, now.minus(6, ChronoUnit.HOURS), now)
+                .maxByOrNull { it.time }?.percentage?.value?.toFloat()
+        }
+        val sleep = permitted(HealthPermission.getReadPermission(SleepSessionRecord::class)) {
+            val overnightStart = LocalDate.now().minusDays(1).atTime(18, 0)
+                .atZone(ZoneId.systemDefault()).toInstant()
+            records(c, SleepSessionRecord::class, overnightStart, now)
+                .maxByOrNull { it.endTime }?.let {
+                    java.time.Duration.between(it.startTime, it.endTime).toMillis() / 3_600_000f
+                }
+        }
+        // Recheck permissions after reading, since the OS can revoke them at any time.
+        val current = c.permissionController.getGrantedPermissions().intersect(READ_PERMISSIONS)
+        if (current != granted) throw SecurityException("Health permissions changed. Refresh to continue.")
+        emit(WearableSnapshot(heartRateBpm = heartRate, stepCount = steps, spO2Percent = spO2,
+            sleepHours = sleep, hrvRmssd = hrv, isConnected = true))
     }
 }
 
 data class WearableSnapshot(
     val heartRateBpm: Int? = null,
-    val stepCount: Int = 0,
+    val stepCount: Int? = null,
     val spO2Percent: Float? = null,
     val sleepHours: Float? = null,
+    val hrvRmssd: Float? = null,
     val stressScore: Int? = null,
     val isConnected: Boolean = false,
 )

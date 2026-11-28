@@ -64,6 +64,10 @@ fun ActiveChatScreen(
             Toast.makeText(context, "Microphone permission is required for voice input.", Toast.LENGTH_SHORT).show()
         }
     }
+    var showCrisisResources by remember { mutableStateOf(false) }
+    if (showCrisisResources) {
+        com.vimalchaudhary07.neurogenai.ui.safety.CrisisResourcesDialog { showCrisisResources = false }
+    }
     val listState = rememberLazyListState()
     var dismissedBreathingBreak by remember { mutableStateOf(false) }
     var speakingMessageId by remember { mutableStateOf<String?>(null) }
@@ -173,7 +177,7 @@ fun ActiveChatScreen(
 
                 // Call helplines explicitly from chat if needed
                 IconButton(onClick = {
-                    Toast.makeText(context, "Helpline menu requested", Toast.LENGTH_SHORT).show()
+                    showCrisisResources = true
                 }) {
                     Icon(
                         imageVector = Icons.Rounded.Info,
@@ -239,6 +243,11 @@ fun ActiveChatScreen(
                         }
                     }
                 }
+            }
+
+            uiState.errorMessage?.let { message ->
+                Text(message, color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             }
 
             // Chat Messages List

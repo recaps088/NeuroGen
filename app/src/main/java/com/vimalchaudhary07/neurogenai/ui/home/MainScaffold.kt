@@ -16,6 +16,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -55,6 +56,7 @@ fun MainScaffold(
     modifier: Modifier = Modifier,
 ) {
     val navController = rememberNavController()
+    val wearableState by wearableViewModel.uiState.collectAsStateWithLifecycle()
 
     val navigationItems = listOf(
         NavigationItem("chat_home", "Talk", Icons.Rounded.ChatBubbleOutline),
@@ -120,6 +122,7 @@ fun MainScaffold(
                     userName = userName,
                     onStartChat = onStartChat,
                     onSessionSelected = onSessionSelected,
+                    wearableHeartRate = wearableState.heartRateBpm.takeIf { wearableState.hasPermission },
                 )
             }
 
