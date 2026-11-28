@@ -23,6 +23,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +55,12 @@ fun SecurityScreen(
     var showPinSetupDialog by remember { mutableStateOf(false) }
     var isChangingPin by remember { mutableStateOf(false) }
     var showDisableConfirmDialog by remember { mutableStateOf(false) }
+    var pendingPin by remember { mutableStateOf<String?>(null) }
+    var confirmCurrentPin by remember { mutableStateOf(false) }
+    var currentPin by remember { mutableStateOf("") }
+    var changing by remember { mutableStateOf(false) }
+    var credentialError by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
 
 
@@ -304,8 +314,11 @@ fun SecurityScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.removePin()
+                        pendingPin = null
+                        currentPin = ""
+                        credentialError = false
                         showDisableConfirmDialog = false
+                        confirmCurrentPin = true
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Red)
                 ) {
@@ -326,9 +339,52 @@ fun SecurityScreen(
             isChanging = isChangingPin,
             onDismiss = { showPinSetupDialog = false },
             onSavePin = { newPin ->
-                viewModel.setupPin(newPin)
                 showPinSetupDialog = false
+                if (isChangingPin) {
+                    pendingPin = newPin
+                    currentPin = ""
+                    credentialError = false
+                    confirmCurrentPin = true
+                } else viewModel.setupPin(newPin)
             }
+        )
+    }
+
+    if (confirmCurrentPin) {
+        AlertDialog(
+            onDismissRequest = { if (!changing) { confirmCurrentPin = false; pendingPin = null; currentPin = "" } },
+            title = { Text("Verify current PIN") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Enter your current PIN to authorize this security change.")
+                    OutlinedTextField(
+                        value = currentPin,
+                        onValueChange = { currentPin = it.filter { c -> c in '0'..'9' }.take(4); credentialError = false },
+                        enabled = !changing,
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        label = { Text("Current PIN") },
+                    )
+                    if (credentialError) Text("Incorrect PIN, temporary lockout, or unable to save. Try again later.", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !changing && currentPin.length == 4, onClick = {
+                    changing = true
+                    scope.launch {
+                        val success = viewModel.changeOrRemovePin(currentPin, pendingPin)
+                        currentPin = ""
+                        changing = false
+                        if (success) {
+                            pendingPin = null
+                            confirmCurrentPin = false
+                            snackbarHostState.showSnackbar("Security settings updated.")
+                        } else credentialError = true
+                    }
+                }) { Text(if (changing) "Verifying…" else "Confirm") }
+            },
+            dismissButton = { TextButton(enabled = !changing, onClick = { confirmCurrentPin = false; pendingPin = null; currentPin = "" }) { Text("Cancel") } },
         )
     }
 

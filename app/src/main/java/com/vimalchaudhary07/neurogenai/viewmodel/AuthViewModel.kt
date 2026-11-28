@@ -161,7 +161,9 @@ class AuthViewModel @Inject constructor(
     }
 
     override fun setupPin(pin: String) {
+        if (_uiState.value.hasPinSet) return
         viewModelScope.launch(Dispatchers.IO) {
+            if (authRepository.loadAuthState().hasPinSet) return@launch
             authRepository.savePin(pin)
             _uiState.value = _uiState.value.copy(
                 hasPinSet = true,
@@ -176,17 +178,26 @@ class AuthViewModel @Inject constructor(
      * Removes all authentication.
      * After this, the app opens directly without any auth prompt.
      */
-    override fun removePin() {
-        viewModelScope.launch(Dispatchers.IO) {
-            authRepository.removeAllAuth()
-            appLockManager.unlock()
-            _uiState.value = _uiState.value.copy(
-                hasPinSet = false,
-                biometricEnabled = false,
-                isLocked = false,
-                pinError = false,
-            )
-            Log.d(TAG, "All auth removed — app will open directly")
+    // The old no-credential path is intentionally disabled.
+    override fun removePin() = Unit
+
+    override suspend fun changeOrRemovePin(currentPin: String, replacement: String?): Boolean {
+        if (_uiState.value.isLocked || !_uiState.value.hasPinSet) return false
+        if (replacement != null && !com.vimalchaudhary07.neurogenai.security.PinHasher.isValidPin(replacement)) return false
+        return withContext(Dispatchers.IO) {
+            try {
+                if (!authRepository.validatePin(currentPin)) return@withContext false
+                if (replacement == null) {
+                    authRepository.removeAllAuth()
+                    _uiState.value = _uiState.value.copy(hasPinSet = false, biometricEnabled = false, pinError = false)
+                } else {
+                    authRepository.savePin(replacement)
+                    _uiState.value = _uiState.value.copy(pinError = false)
+                }
+                true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) { false }
         }
     }
 

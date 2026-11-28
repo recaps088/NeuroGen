@@ -23,6 +23,7 @@ interface IAuthViewModel {
     fun submitPin(pin: String) = Unit
     fun setupPin(pin: String) = Unit
     fun removePin() = Unit
+    suspend fun changeOrRemovePin(currentPin: String, replacement: String?): Boolean = false
 
     // ── Biometric ─────────────────────────────────────────────────────────────
     fun checkBiometricStatus() = Unit
