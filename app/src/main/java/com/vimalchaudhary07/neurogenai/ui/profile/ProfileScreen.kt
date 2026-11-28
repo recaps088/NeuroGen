@@ -97,6 +97,7 @@ fun ProfileScreen(
     onNavigateToTrash: () -> Unit = {},
     modifier: Modifier = Modifier,
     onNavigateToAiSettings: () -> Unit = {},
+    onNavigateToReminders: () -> Unit = {},
 ) {
     val authState by authViewModel.uiState.collectAsState()
     val wearableState by wearableViewModel.uiState.collectAsState()
@@ -517,6 +518,10 @@ fun ProfileScreen(
 
             TextButton(onClick = onNavigateToAiSettings, modifier = Modifier.fillMaxWidth()) {
                 Text("AI memory and context settings")
+            }
+
+            TextButton(onClick = onNavigateToReminders, modifier = Modifier.fillMaxWidth()) {
+                Text("Daily reminder settings")
             }
 
             // ── Save Button ──────────────────────────────────────────────

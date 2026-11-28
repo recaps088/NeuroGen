@@ -56,6 +56,7 @@ fun MainScaffold(
     modifier: Modifier = Modifier,
     onSaveExerciseRecord: (suspend (String) -> Unit)? = null,
     onNavigateToAiSettings: () -> Unit = {},
+    onNavigateToReminders: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val wearableState by wearableViewModel.uiState.collectAsStateWithLifecycle()
@@ -157,6 +158,7 @@ fun MainScaffold(
                     onNavigateToSecurity = onNavigateToSecurity,
                     onNavigateToTrash = onNavigateToTrash,
                     onNavigateToAiSettings = onNavigateToAiSettings,
+                    onNavigateToReminders = onNavigateToReminders,
                 )
             }
         }

@@ -200,6 +200,7 @@ fun NeuroGenNavGraph(
                 onNavigateToTrash = { navController.navigate("trash_bin") },
                 onSaveExerciseRecord = exerciseViewModel::saveRecord,
                 onNavigateToAiSettings = { navController.navigate("ai_context_settings") },
+                onNavigateToReminders = { navController.navigate("reminder_settings") },
             )
         }
 
@@ -286,6 +287,10 @@ fun NeuroGenNavGraph(
                 onBack = { navController.popBackStack() },
                 onBackup = { navController.navigate("backup_settings") },
             )
+        }
+        composable("reminder_settings") {
+            val vm: com.vimalchaudhary07.neurogenai.viewmodel.ReminderViewModel = hiltViewModel()
+            com.vimalchaudhary07.neurogenai.ui.settings.ReminderScreen(vm) { navController.popBackStack() }
         }
         composable("ai_context_settings") {
             val vm: com.vimalchaudhary07.neurogenai.viewmodel.AiContextViewModel = hiltViewModel()
