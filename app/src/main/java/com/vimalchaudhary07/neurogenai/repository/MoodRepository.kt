@@ -32,6 +32,11 @@ class MoodRepository @Inject constructor(
         )
     }
 
+    suspend fun latestMood(): MoodEntry? {
+        databaseManager.awaitInitialized()
+        return moodEntryDao.getLatest()
+    }
+
     suspend fun logMood(score: Int, emotions: List<String>, note: String?): String {
         databaseManager.awaitInitialized()
         val entry = MoodEntry(

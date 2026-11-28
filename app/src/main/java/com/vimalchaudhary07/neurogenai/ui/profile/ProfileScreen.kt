@@ -96,6 +96,7 @@ fun ProfileScreen(
     onNavigateToSecurity: () -> Unit = {},
     onNavigateToTrash: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onNavigateToAiSettings: () -> Unit = {},
 ) {
     val authState by authViewModel.uiState.collectAsState()
     val wearableState by wearableViewModel.uiState.collectAsState()
@@ -512,6 +513,10 @@ fun ProfileScreen(
 
             TextButton(onClick = { showCrisisResources = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Crisis and emergency support")
+            }
+
+            TextButton(onClick = onNavigateToAiSettings, modifier = Modifier.fillMaxWidth()) {
+                Text("AI memory and context settings")
             }
 
             // ── Save Button ──────────────────────────────────────────────

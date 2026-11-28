@@ -34,6 +34,9 @@ interface ChatSessionDao {
     @Query("SELECT * FROM chat_session WHERE id = :id LIMIT 1")
     suspend fun getSessionById(id: String): ChatSession?
 
+    @Query("SELECT summaryText FROM chat_session WHERE isTrashed = 0 AND endTime IS NOT NULL AND summaryText IS NOT NULL AND id != :currentId ORDER BY endTime DESC LIMIT 3")
+    suspend fun getRecentRecaps(currentId: String): List<String>
+
     @Query("SELECT * FROM chat_session")
     suspend fun getAllSessionsOnce(): List<ChatSession>
 }

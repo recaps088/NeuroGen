@@ -36,6 +36,20 @@ class SecurePreferencesManager @Inject constructor(
     private val BIOMETRIC_ENABLED   = booleanPreferencesKey("auth_biometric_enabled")
     private val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
 
+    private val AI_MEMORY = booleanPreferencesKey("ai_memory_opt_in")
+    private val AI_MOOD = booleanPreferencesKey("ai_mood_opt_in")
+
+    data class AiContextSettings(val memory: Boolean = false, val mood: Boolean = false)
+    val aiContextSettings = dataStore.data.map {
+        AiContextSettings(it[AI_MEMORY] ?: false, it[AI_MOOD] ?: false)
+    }
+    suspend fun setAiMemory(enabled: Boolean) {
+        dataStore.edit { it[AI_MEMORY] = enabled }
+    }
+    suspend fun setAiMood(enabled: Boolean) {
+        dataStore.edit { it[AI_MOOD] = enabled }
+    }
+
     // ── Onboarding ───────────────────────────────────────────────────────────
 
     /** Returns true if the user has completed initial profile/model onboarding. */

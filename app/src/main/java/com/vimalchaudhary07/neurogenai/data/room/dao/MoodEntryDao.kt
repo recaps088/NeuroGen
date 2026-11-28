@@ -22,6 +22,9 @@ interface MoodEntryDao {
     @Query("SELECT * FROM mood_entry ORDER BY timestamp DESC")
     fun observeAll(): Flow<List<MoodEntry>>
 
+    @Query("SELECT * FROM mood_entry ORDER BY timestamp DESC LIMIT 1")
+    suspend fun getLatest(): MoodEntry?
+
     @Query("SELECT * FROM mood_entry ORDER BY timestamp DESC")
     suspend fun getAll(): List<MoodEntry>
 

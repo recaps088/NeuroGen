@@ -199,6 +199,7 @@ fun NeuroGenNavGraph(
                 onNavigateToSecurity = { navController.navigate("security_settings") },
                 onNavigateToTrash = { navController.navigate("trash_bin") },
                 onSaveExerciseRecord = exerciseViewModel::saveRecord,
+                onNavigateToAiSettings = { navController.navigate("ai_context_settings") },
             )
         }
 
@@ -285,6 +286,10 @@ fun NeuroGenNavGraph(
                 onBack = { navController.popBackStack() },
                 onBackup = { navController.navigate("backup_settings") },
             )
+        }
+        composable("ai_context_settings") {
+            val vm: com.vimalchaudhary07.neurogenai.viewmodel.AiContextViewModel = hiltViewModel()
+            com.vimalchaudhary07.neurogenai.ui.settings.AiContextScreen(vm) { navController.popBackStack() }
         }
         composable("backup_settings") {
             val backupViewModel: com.vimalchaudhary07.neurogenai.viewmodel.BackupViewModel = hiltViewModel()

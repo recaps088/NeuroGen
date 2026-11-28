@@ -36,6 +36,11 @@ class ChatRepository @Inject constructor(
         return session
     }
 
+    suspend fun getRecentRecaps(currentId: String): List<String> {
+        databaseManager.awaitInitialized()
+        return chatSessionDao.getRecentRecaps(currentId)
+    }
+
     suspend fun getSession(sessionId: String): ChatSession? {
         databaseManager.awaitInitialized()
         return chatSessionDao.getSessionById(sessionId)

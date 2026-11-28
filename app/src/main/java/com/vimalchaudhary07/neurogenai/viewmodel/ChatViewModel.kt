@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -43,6 +44,8 @@ class ChatViewModel @Inject constructor(
     private val speechEngine: SpeechToTextEngine,
     private val textToSpeechEngine: TextToSpeechEngine,
     private val modelDownloadManager: ModelDownloadManager,
+    private val contextPreferences: com.vimalchaudhary07.neurogenai.security.SecurePreferencesManager,
+    private val moodRepository: com.vimalchaudhary07.neurogenai.repository.MoodRepository,
     @param:ApplicationContext private val context: Context,
 ) : ViewModel(), IChatViewModel {
     private val _uiState = MutableStateFlow(ChatUiState())
@@ -128,6 +131,10 @@ class ChatViewModel @Inject constructor(
 
     override fun sendMessage(text: String) {
         val content = text.trim()
+        if (content.length > 1800) {
+            _uiState.update { it.copy(errorMessage = "Please keep each message to 1,800 characters or fewer.") }
+            return
+        }
         if (content.isEmpty() || generationJob?.isActive == true || _uiState.value.activeSessionId == null || _uiState.value.isFinalizingSession) return
         generationJob = viewModelScope.launch {
             val sessionId = ensureSessionId()
@@ -362,6 +369,12 @@ class ChatViewModel @Inject constructor(
 
     private suspend fun buildPrompt(sessionId: String): String {
         val profile = userProfileRepository.getOrCreateProfile()
+        val consent = contextPreferences.aiContextSettings.first()
+        val recaps = if (consent.memory) chatRepository.getRecentRecaps(sessionId) else emptyList()
+        val moodContext = if (consent.mood) moodRepository.latestMood()?.let {
+            val date = java.time.Instant.ofEpochMilli(it.timestamp).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+            "Recorded $date: self-reported mood ${it.score}/10; emotions: ${it.emotion.take(100)}"
+        }.orEmpty() else ""
         return PromptBuilder.build(
             systemPrompt = loadSystemPrompt(),
             userName = profile.name,
@@ -369,6 +382,10 @@ class ChatViewModel @Inject constructor(
             firstSessionDate = userProfileRepository.formatFirstSessionDate(profile),
             messages = chatRepository.getMessagesOnce(sessionId).map { it.toUiMessage() },
             timeContext = LocalDateTime.now().toString(),
+            tone = profile.tonePreference,
+            supportStyle = profile.therapyStyle,
+            memoryRecaps = recaps,
+            moodContext = moodContext,
         )
     }
 
