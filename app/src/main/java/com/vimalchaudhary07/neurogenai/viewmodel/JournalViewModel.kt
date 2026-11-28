@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class JournalViewModel @Inject constructor(
     private val journalRepository: JournalRepository,
+    private val insightGenerator: com.vimalchaudhary07.neurogenai.llm.LocalInsightGenerator,
 ) : ViewModel(), IJournalViewModel {
     private val _uiState = MutableStateFlow(JournalUiState())
     override val uiState: StateFlow<JournalUiState> = _uiState.asStateFlow()
@@ -139,7 +140,7 @@ class JournalViewModel @Inject constructor(
     }
 
     override fun deleteEntry(entryId: String) {
-        if (_uiState.value.isSaving) return
+        if (_uiState.value.isSaving || _uiState.value.isGeneratingReflection) return
         _uiState.update { it.copy(isSaving = true, errorMessage = null, deletedEntryId = null) }
         viewModelScope.launch {
             runCatching { journalRepository.deleteEntry(entryId) }
@@ -149,6 +150,22 @@ class JournalViewModel @Inject constructor(
                         it.copy(isSaving = false, errorMessage = throwable.message ?: "Unable to delete journal entry.")
                     }
                 }
+        }
+    }
+
+    override fun generateReflection(entryId: String) {
+        if (_uiState.value.isGeneratingReflection || _uiState.value.isSaving) return
+        _uiState.update { it.copy(isGeneratingReflection = true, errorMessage = null) }
+        viewModelScope.launch {
+            try {
+                val entry = requireNotNull(journalRepository.selectEntry(entryId))
+                val insight = insightGenerator.generate(listOf(entry.content), com.vimalchaudhary07.neurogenai.llm.InsightKind.JOURNAL)
+                val updated = journalRepository.saveGeneratedInsight(entryId, insight)
+                _uiState.update { it.copy(selectedEntry = updated.toUi()) }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) {
+                _uiState.update { it.copy(errorMessage = "Reflection unavailable. Check model activation, safety limits or try again when the AI is idle.") }
+            } finally { _uiState.update { it.copy(isGeneratingReflection = false) } }
         }
     }
 

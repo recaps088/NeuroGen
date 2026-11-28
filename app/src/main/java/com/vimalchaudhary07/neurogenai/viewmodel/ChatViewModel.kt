@@ -44,6 +44,7 @@ class ChatViewModel @Inject constructor(
     private val speechEngine: SpeechToTextEngine,
     private val textToSpeechEngine: TextToSpeechEngine,
     private val modelDownloadManager: ModelDownloadManager,
+    private val insightGenerator: com.vimalchaudhary07.neurogenai.llm.LocalInsightGenerator,
     private val contextPreferences: com.vimalchaudhary07.neurogenai.security.SecurePreferencesManager,
     private val moodRepository: com.vimalchaudhary07.neurogenai.repository.MoodRepository,
     @param:ApplicationContext private val context: Context,
@@ -113,6 +114,8 @@ class ChatViewModel @Inject constructor(
                 breathingBreakAvailable = false,
                 crisisDetected = false,
                 sessionSaveError = null,
+                reflectionError = null,
+                isGeneratingReflection = false,
                 error = null,
                 errorMessage = null,
             )
@@ -282,6 +285,24 @@ class ChatViewModel @Inject constructor(
             } catch (e: Exception) {
                 _uiState.update { it.copy(isFinalizingSession = false, sessionSaveError = "Could not finish saving the session. Try again.") }
             }
+        }
+    }
+
+    override fun generateSessionReflection(sessionId: String) {
+        val state = _uiState.value
+        if (state.isGeneratingReflection || state.isFinalizingSession || state.sessionSaveError != null ||
+            state.sessionId != sessionId || state.activeSessionId != null) return
+        _uiState.update { it.copy(isGeneratingReflection = true, reflectionError = null) }
+        viewModelScope.launch {
+            try {
+                val records = chatRepository.getMessagesOnce(sessionId).filter { it.role == ROLE_USER }.map { it.content }
+                val result = insightGenerator.generate(records, com.vimalchaudhary07.neurogenai.llm.InsightKind.SESSION)
+                chatRepository.saveGeneratedRecap(sessionId, result)
+                _uiState.update { it.copy(sessionSummary = result) }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                _uiState.update { it.copy(reflectionError = "Reflection unavailable. Check model activation, safety limits or try again when the AI is idle.") }
+            } finally { _uiState.update { it.copy(isGeneratingReflection = false) } }
         }
     }
 

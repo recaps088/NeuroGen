@@ -11,6 +11,7 @@ data class JournalUiState(
     val errorMessage: String? = null,
     val savedEntryId: String? = null,
     val deletedEntryId: String? = null,
+    val isGeneratingReflection: Boolean = false,
 )
 
 data class JournalEntryUi(

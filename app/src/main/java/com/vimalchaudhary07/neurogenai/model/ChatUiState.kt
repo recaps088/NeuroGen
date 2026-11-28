@@ -24,6 +24,8 @@ data class ChatUiState(
     val trashedSessions: List<ChatSessionUi> = emptyList(),
     val isFinalizingSession: Boolean = false,
     val sessionSaveError: String? = null,
+    val isGeneratingReflection: Boolean = false,
+    val reflectionError: String? = null,
 )
 
 data class ChatSessionUi(

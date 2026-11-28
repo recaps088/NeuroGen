@@ -108,7 +108,7 @@ fun SessionSummaryScreen(
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Text(
-                            text = "Conversation recap",
+                            text = if (uiState.sessionSummary.startsWith("AI-generated reflection")) "Local AI reflection" else "Conversation recap (rule-based)",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -124,6 +124,16 @@ fun SessionSummaryScreen(
                         )
                     }
                 }
+            }
+
+            item {
+                OutlinedButton(
+                    onClick = { viewModel.generateSessionReflection(sessionId) },
+                    enabled = !uiState.isFinalizingSession && !uiState.isGeneratingReflection && uiState.sessionSaveError == null,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (uiState.isGeneratingReflection) "Generating on device…" else "Generate local AI reflection") }
+                Text("Optional. Uses recent user messages on this device and saves the result with your conversation.", style = MaterialTheme.typography.bodySmall)
+                uiState.reflectionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
 
             // Key Quotes / Moments Section
@@ -173,7 +183,7 @@ fun SessionSummaryScreen(
                     onClick = {
                         if (uiState.sessionSaveError != null) viewModel.endSession() else onSaveSession()
                     },
-                    enabled = !uiState.isFinalizingSession,
+                    enabled = !uiState.isFinalizingSession && !uiState.isGeneratingReflection,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp)
                 ) {

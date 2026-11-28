@@ -55,6 +55,17 @@ class JournalRepository @Inject constructor(
         return entry
     }
 
+    suspend fun saveGeneratedInsight(entryId: String, insight: String): JournalEntry {
+        databaseManager.awaitInitialized()
+        return databaseHolder.getDatabase().withTransaction {
+            val entry = requireNotNull(journalEntryDao.getById(entryId)) { "Entry no longer exists." }
+            val updated = entry.copy(aiInsight = insight)
+            journalEntryDao.update(updated)
+            syncFts(updated)
+            updated
+        }
+    }
+
     suspend fun selectEntry(entryId: String): JournalEntry? {
         databaseManager.awaitInitialized()
         return journalEntryDao.getById(entryId)

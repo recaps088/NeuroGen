@@ -36,6 +36,11 @@ class ChatRepository @Inject constructor(
         return session
     }
 
+    suspend fun saveGeneratedRecap(sessionId: String, recap: String) {
+        databaseManager.awaitInitialized()
+        check(chatSessionDao.updateCompletedSummary(sessionId, recap) == 1) { "Session is unavailable." }
+    }
+
     suspend fun getRecentRecaps(currentId: String): List<String> {
         databaseManager.awaitInitialized()
         return chatSessionDao.getRecentRecaps(currentId)

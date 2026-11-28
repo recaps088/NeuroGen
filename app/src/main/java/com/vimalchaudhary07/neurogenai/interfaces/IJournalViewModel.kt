@@ -16,4 +16,5 @@ interface IJournalViewModel {
     fun clearSearch()
     fun deleteEntry(entryId: String) = Unit
     fun clearError() = Unit
+    fun generateReflection(entryId: String) = Unit
 }

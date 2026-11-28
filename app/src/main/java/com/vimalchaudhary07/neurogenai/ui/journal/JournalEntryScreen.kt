@@ -161,7 +161,7 @@ fun JournalEntryScreen(
                             )
                         }
                     } else {
-                        IconButton(onClick = { confirmDelete = true }, enabled = !uiState.isSaving) {
+                        IconButton(onClick = { confirmDelete = true }, enabled = !uiState.isSaving && !uiState.isGeneratingReflection) {
                             Icon(
                                 imageVector = Icons.Rounded.Delete,
                                 contentDescription = "Delete",
@@ -403,7 +403,13 @@ fun JournalEntryScreen(
                             )
                         }
 
-                        // Journal insight (rule-based)s Card (if available)
+                        OutlinedButton(
+                            onClick = { viewModel.generateReflection(entry.id) },
+                            enabled = !uiState.isGeneratingReflection && !uiState.isSaving,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (uiState.isGeneratingReflection) "Generating on device…" else "Generate local AI reflection") }
+                        Text("Optional. Uses this saved journal entry on your device and saves the reflection with it.", style = MaterialTheme.typography.bodySmall)
+                        // Insight card
                         if (!entry.aiInsight.isNullOrBlank()) {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
@@ -421,7 +427,7 @@ fun JournalEntryScreen(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "NeuroGen Offline Insight",
+                                            text = if (entry.aiInsight.startsWith("AI-generated reflection")) "Local AI reflection" else "Journal insight (rule-based)",
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary

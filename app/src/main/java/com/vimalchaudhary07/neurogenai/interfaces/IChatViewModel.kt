@@ -28,6 +28,7 @@ interface IChatViewModel {
     fun speakMessage(messageId: String) = Unit
     fun stopSpeaking() = Unit
     fun endSession() = Unit
+    fun generateSessionReflection(sessionId: String) = Unit
     fun dismissCrisisAlert() = Unit
     fun requestBreathingBreak() = Unit
     fun saveMessageAsQuote(messageId: String) = Unit
