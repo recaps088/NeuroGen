@@ -44,7 +44,7 @@ class MoodViewModel @Inject constructor(
                     }
                 }
                 .collect { analytics ->
-                    _uiState.value = MoodUiState(
+                    _uiState.update { current -> current.copy(
                         entries = analytics.entries.map { it.toUi() },
                         weeklyEntries = analytics.weeklyEntries.map { it.toUi() },
                         monthlyEntries = analytics.monthlyEntries.map { it.toUi() },
@@ -53,19 +53,23 @@ class MoodViewModel @Inject constructor(
                         moodStreak = analytics.moodStreak,
                         weeklyInsight = analytics.weeklyInsight,
                         isLoading = false,
-                    )
+                    ) }
                 }
         }
     }
 
     override fun logMood(score: Int, emotions: List<String>, note: String?) {
+        if (_uiState.value.isSaving) return
+        _uiState.update { it.copy(isSaving = true, savedMoodId = null, errorMessage = null) }
         viewModelScope.launch {
-            runCatching { moodRepository.logMood(score, emotions, note) }
-                .onFailure { throwable ->
-                    _uiState.update {
-                        it.copy(errorMessage = throwable.message ?: "Unable to save mood entry.")
-                    }
-                }
+            try {
+                val id = moodRepository.logMood(score, emotions, note)
+                _uiState.update { it.copy(isSaving = false, savedMoodId = id) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isSaving = false, errorMessage = "Unable to save mood entry.") }
+            }
         }
     }
 

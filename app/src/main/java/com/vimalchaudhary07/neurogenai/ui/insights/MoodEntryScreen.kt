@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vimalchaudhary07.neurogenai.ui.theme.*
 import com.vimalchaudhary07.neurogenai.interfaces.IMoodViewModel
 import com.vimalchaudhary07.neurogenai.ui.util.MockMoodViewModel
@@ -36,6 +37,13 @@ fun MoodEntryScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(uiState.savedMoodId) {
+        if (uiState.savedMoodId != null) {
+            Toast.makeText(context, "Mood saved.", Toast.LENGTH_SHORT).show()
+            onMoodLogged()
+        }
+    }
     var moodScore by remember { mutableStateOf(7f) }
     val selectedEmotions = remember { mutableStateListOf<String>() }
     var noteText by remember { mutableStateOf("") }
@@ -292,17 +300,17 @@ fun MoodEntryScreen(
                 Button(
                     onClick = {
                         viewModel.logMood(moodScore.toInt(), selectedEmotions.toList(), noteText)
-                        Toast.makeText(context, "Mood logged successfully!", Toast.LENGTH_SHORT).show()
-                        onMoodLogged()
                     },
+                    enabled = !uiState.isSaving,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
                     shape = RoundedCornerShape(24.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = sliderColor)
                 ) {
-                    Text("Log Mood", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(if (uiState.isSaving) "Saving…" else "Log Mood", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
+                uiState.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
                 Spacer(modifier = Modifier.height(24.dp))
             }

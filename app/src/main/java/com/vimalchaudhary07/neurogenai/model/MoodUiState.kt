@@ -10,6 +10,8 @@ data class MoodUiState(
     val weeklyInsight: String = "",
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
+    val isSaving: Boolean = false,
+    val savedMoodId: String? = null,
 )
 
 data class MoodEntryUi(

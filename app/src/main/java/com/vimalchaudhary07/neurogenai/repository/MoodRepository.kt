@@ -25,18 +25,17 @@ class MoodRepository @Inject constructor(
         get() = moodEntryDaoProvider.get()
     fun observeMoodState(now: Long = System.currentTimeMillis()): Flow<MoodAnalytics> = flow {
         databaseManager.awaitInitialized()
-        val range = monthGridRange(now)
         emitAll(
-            moodEntryDao.observeMoodEntriesBetween(range.startMillis, range.endMillis).map { entries ->
+            moodEntryDao.observeAll().map { entries ->
                 buildAnalytics(entries, now)
             }
         )
     }
 
-    suspend fun logMood(score: Int, emotions: List<String>, note: String?) {
+    suspend fun logMood(score: Int, emotions: List<String>, note: String?): String {
         databaseManager.awaitInitialized()
         val entry = MoodEntry(
-            id = "mood-${System.currentTimeMillis()}",
+            id = java.util.UUID.randomUUID().toString(),
             timestamp = System.currentTimeMillis(),
             score = score.coerceIn(MIN_SCORE, MAX_SCORE),
             emotion = emotions.joinToString(separator = EMOTION_SEPARATOR) { it.trim() }
@@ -45,6 +44,7 @@ class MoodRepository @Inject constructor(
         )
         moodEntryDao.insert(entry)
         userProfileRepository.updateMoodStreak(calculateStreak(moodEntryDao.getAll()))
+        return entry.id
     }
 
     suspend fun deleteMoodEntry(entryId: String) {
@@ -82,7 +82,7 @@ class MoodRepository @Inject constructor(
             monthlyEntries = monthlyEntries.sortedByDescending { it.timestamp },
             weeklyScores = weeklyScores,
             monthlyHeatmap = monthlyHeatmap,
-            moodStreak = calculateStreak(entries),
+            moodStreak = calculateStreak(entries, today),
             weeklyInsight = buildWeeklyInsight(weeklyScores, weeklyEntries),
         )
     }
@@ -92,13 +92,13 @@ class MoodRepository @Inject constructor(
         return sumOf { it.score }.toFloat() / size
     }
 
-    private fun calculateStreak(entries: List<MoodEntry>): Int {
+    private fun calculateStreak(entries: List<MoodEntry>, today: LocalDate = LocalDate.now()): Int {
         val loggedDates = entries
             .map { Instant.ofEpochMilli(it.timestamp).atZone(ZoneId.systemDefault()).toLocalDate() }
             .toSet()
         if (loggedDates.isEmpty()) return 0
 
-        var date = LocalDate.now()
+        var date = today
         if (date !in loggedDates) {
             date = date.minusDays(1)
             if (date !in loggedDates) return 0
@@ -130,8 +130,8 @@ class MoodRepository @Inject constructor(
 
         val trend = when {
             scoredDays.size < 2 -> "Keep logging daily to reveal a clearer trend."
-            scoredDays.last() > scoredDays.first() -> "Your mood trend is improving across the week."
-            scoredDays.last() < scoredDays.first() -> "Your mood trend dipped this week, so a lighter routine may help."
+            scoredDays.last() > scoredDays.first() -> "Your most recent recorded daily average is higher than your first this week."
+            scoredDays.last() < scoredDays.first() -> "Your most recent recorded daily average is lower than your first this week."
             else -> "Your mood trend is steady this week."
         }
         val emotionText = frequentEmotion?.let { " Most frequent emotion: $it." }.orEmpty()
@@ -171,7 +171,7 @@ class MoodRepository @Inject constructor(
         const val MIN_SCORE = 1
         const val MAX_SCORE = 10
         const val DAYS_PER_WEEK = 7
-        const val MONTH_HEATMAP_DAYS = 35
+        const val MONTH_HEATMAP_DAYS = 42
         const val EMOTION_SEPARATOR = ","
     }
 }

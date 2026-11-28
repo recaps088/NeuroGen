@@ -22,9 +22,8 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
           cache: gradle
-      - uses: android-actions/setup-android@v3
       - name: Install required Android SDK
-        run: sdkmanager "platforms;android-36.1"
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36.1"'
       - run: chmod +x gradlew
       - run: ./gradlew --no-daemon assembleDebug testDebugUnitTest lintDebug
       - name: Upload debug APK

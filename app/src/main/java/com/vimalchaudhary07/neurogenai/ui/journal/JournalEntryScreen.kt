@@ -403,7 +403,7 @@ fun JournalEntryScreen(
                             )
                         }
 
-                        // AI Insights Card (if available)
+                        // Journal insight (rule-based)s Card (if available)
                         if (!entry.aiInsight.isNullOrBlank()) {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),

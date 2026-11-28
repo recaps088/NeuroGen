@@ -86,7 +86,7 @@ class JournalRepository @Inject constructor(
             }
         }
         val patternText = if (signals.isEmpty()) {
-            "No strong recurring pattern detected yet."
+            "No matching themes in this entry."
         } else {
             "Detected themes: ${signals.joinToString()}."
         }

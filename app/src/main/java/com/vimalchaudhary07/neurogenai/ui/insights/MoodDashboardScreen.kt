@@ -252,7 +252,7 @@ fun MoodDashboardScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                repeat(5) { weekIndex ->
+                                repeat(6) { weekIndex ->
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         modifier = Modifier.fillMaxWidth()
@@ -303,7 +303,7 @@ fun MoodDashboardScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Weekly AI Insight",
+                                    text = "Weekly mood insight (rule-based)",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -311,7 +311,7 @@ fun MoodDashboardScreen(
                             }
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = uiState.weeklyInsight.ifBlank { "No entries recorded yet. Keep tracking your mood daily to build offline emotional diagnostics." },
+                                text = uiState.weeklyInsight.ifBlank { "No entries recorded yet. Log your mood to see a summary of your recorded scores." },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onBackground,
                                 lineHeight = 22.sp
