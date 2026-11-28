@@ -21,26 +21,23 @@ class DatabaseKeyManager @Inject constructor(
 ) {
     private val preferences = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    @Synchronized
     fun getOrCreateDatabaseKey(): ByteArray {
         val existing = preferences.getString(KEY_ENCRYPTED_DATABASE_KEY, null)
         if (existing != null) {
-            try {
-                return decrypt(existing)
-            } catch (e: Exception) {
-                // Decryption failed (e.g. AEADBadTagException, KeyStore credentials changed, or key lost)
-                // Clear the corrupted key, delete the bricked database, and fall through to generate a new key to avoid a crash loop.
-                preferences.edit().remove(KEY_ENCRYPTED_DATABASE_KEY).apply()
-                try {
-                    context.deleteDatabase("neurogenai.db")
-                } catch (ignored: Exception) {}
+            return decrypt(existing).also {
+                check(it.size == SQLCIPHER_KEY_BYTES) { "Invalid database key length." }
             }
         }
-
+        val dbFile = context.getDatabasePath("neurogenai.db")
+        check(listOf("", "-wal", "-shm", "-journal").none { suffix ->
+            java.io.File(dbFile.path + suffix).exists()
+        }) { "Database exists but its encryption key is missing." }
         return ByteArray(SQLCIPHER_KEY_BYTES).also { passphrase ->
             SecureRandom().nextBytes(passphrase)
-            preferences.edit()
+            check(preferences.edit()
                 .putString(KEY_ENCRYPTED_DATABASE_KEY, encrypt(passphrase))
-                .apply()
+                .commit()) { "Unable to persist database key." }
         }
     }
 
@@ -58,24 +55,18 @@ class DatabaseKeyManager @Inject constructor(
         val iv = Base64.decode(parts[0], Base64.NO_WRAP)
         val cipherText = Base64.decode(parts[1], Base64.NO_WRAP)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateWrappingKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        val wrappingKey = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+            ?: error("Database wrapping key is unavailable.")
+        cipher.init(Cipher.DECRYPT_MODE, wrappingKey, GCMParameterSpec(GCM_TAG_BITS, iv))
         return cipher.doFinal(cipherText)
     }
 
     private fun getOrCreateWrappingKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        try {
-            if (keyStore.containsAlias(KEY_ALIAS)) {
-                (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { 
-                    Log.d("KEY_DEBUG", "KEY_DEBUG: Wrapping key retrieved successfully via getKey.")
-                    return it 
-                }
-            }
-        } catch (e: Exception) {
-            Log.e("KEY_DEBUG", "KEY_DEBUG: Failed to retrieve wrapping key via getKey: ${e.message}. Recreating...", e)
-            try {
-                keyStore.deleteEntry(KEY_ALIAS)
-            } catch (ignored: Exception) {}
+        if (keyStore.containsAlias(KEY_ALIAS)) {
+            return keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+                ?: error("Database wrapping key is unavailable.")
         }
 
         Log.d("KEY_DEBUG", "KEY_DEBUG: Generating new wrapping key in AndroidKeyStore...")
