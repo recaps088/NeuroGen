@@ -95,10 +95,13 @@ fun ExerciseLibraryScreen(
     userConditions: List<String> = emptyList(),
     modifier: Modifier = Modifier,
     onSaveRecord: (suspend (String) -> Unit)? = null,
+    history: com.vimalchaudhary07.neurogenai.viewmodel.ExerciseViewModel.HistoryState? = null,
+    onOpenRecord: (String) -> Unit = {},
+    onRetryHistory: () -> Unit = {},
 ) {
-    val pagerState = rememberPagerState(pageCount = { 2 })
+    val pagerState = rememberPagerState(pageCount = { if (history == null) 2 else 3 })
     val coroutineScope = rememberCoroutineScope()
-    val tabs = listOf("✨ For You", "🫀 Body Map")
+    val tabs = listOf("For You", "Body Map") + if (history != null) listOf("History") else emptyList()
     val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
     val hPad: Dp = when {
         screenWidthDp > 840.dp -> 48.dp
@@ -172,6 +175,7 @@ fun ExerciseLibraryScreen(
                     onSaveRecord = onSaveRecord,
                 )
                 1 -> BodyMapTab(hPad = hPad, onSaveRecord = onSaveRecord)
+                2 -> history?.let { ExerciseHistoryScreen(it, onOpenRecord, onRetryHistory) }
             }
         }
     }

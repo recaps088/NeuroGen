@@ -20,6 +20,9 @@ interface JournalEntryDao {
     @Query("SELECT * FROM journal_entry ORDER BY timestamp DESC")
     fun getAllEntries(): Flow<List<JournalEntry>>
 
+    @Query("SELECT * FROM journal_entry WHERE content LIKE 'Exercise completed: %' ORDER BY timestamp DESC")
+    fun observeExerciseRecords(): Flow<List<JournalEntry>>
+
     @Query("SELECT * FROM journal_entry WHERE id = :entryId LIMIT 1")
     suspend fun getById(entryId: String): JournalEntry?
 

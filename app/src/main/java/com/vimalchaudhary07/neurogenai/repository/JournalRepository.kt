@@ -1,5 +1,7 @@
 package com.vimalchaudhary07.neurogenai.repository
 
+import androidx.room.withTransaction
+import com.vimalchaudhary07.neurogenai.data.room.DatabaseHolder
 import com.vimalchaudhary07.neurogenai.data.room.DatabaseManager
 import com.vimalchaudhary07.neurogenai.data.room.dao.JournalEntryDao
 import com.vimalchaudhary07.neurogenai.data.room.entity.JournalEntry
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.emitAll
 class JournalRepository @Inject constructor(
     private val journalEntryDaoProvider: Provider<JournalEntryDao>,
     private val databaseManager: DatabaseManager,
+    private val databaseHolder: DatabaseHolder,
 ) {
     private val journalEntryDao: JournalEntryDao
         get() = journalEntryDaoProvider.get()
@@ -23,6 +26,11 @@ class JournalRepository @Inject constructor(
     fun observeEntries(): Flow<List<JournalEntry>> = flow {
         databaseManager.awaitInitialized()
         emitAll(journalEntryDao.getAllEntries())
+    }
+
+    fun observeExerciseRecords(): Flow<List<JournalEntry>> = flow {
+        databaseManager.awaitInitialized()
+        emitAll(journalEntryDao.observeExerciseRecords())
     }
 
     fun searchEntries(query: String): Flow<List<JournalEntry>> = flow {
@@ -40,8 +48,10 @@ class JournalRepository @Inject constructor(
             moodScore = moodScore?.coerceIn(MIN_MOOD_SCORE, MAX_MOOD_SCORE),
             aiInsight = buildLocalInsight(cleanContent, moodScore),
         )
-        journalEntryDao.insert(entry)
-        syncFts(entry)
+        databaseHolder.getDatabase().withTransaction {
+            journalEntryDao.insert(entry)
+            syncFts(entry)
+        }
         return entry
     }
 
@@ -52,13 +62,15 @@ class JournalRepository @Inject constructor(
 
     suspend fun deleteEntry(entryId: String) {
         databaseManager.awaitInitialized()
-        journalEntryDao.deleteFtsByEntryId(entryId)
-        journalEntryDao.deleteById(entryId)
+        databaseHolder.getDatabase().withTransaction {
+            journalEntryDao.deleteFtsByEntryId(entryId)
+            journalEntryDao.deleteById(entryId)
+        }
     }
 
     private suspend fun syncFts(entry: JournalEntry) {
         // Safe to call directly because the parent method saveEntry already calls awaitInitialized()
-        val rowId = journalEntryDao.getRowId(entry.id) ?: return
+        val rowId = requireNotNull(journalEntryDao.getRowId(entry.id)) { "Missing journal row." }
         journalEntryDao.insertFts(
             JournalEntryFts(
                 rowId = rowId,

@@ -181,6 +181,7 @@ fun NeuroGenNavGraph(
 
         composable("home") {
             val exerciseViewModel: com.vimalchaudhary07.neurogenai.viewmodel.ExerciseViewModel = hiltViewModel()
+            val exerciseHistory = exerciseViewModel.history.collectAsState().value
             MainScaffold(
                 chatViewModel = hiltViewModel<ChatViewModel>(),
                 authViewModel = authViewModel,
@@ -199,6 +200,8 @@ fun NeuroGenNavGraph(
                 onNavigateToSecurity = { navController.navigate("security_settings") },
                 onNavigateToTrash = { navController.navigate("trash_bin") },
                 onSaveExerciseRecord = exerciseViewModel::saveRecord,
+                exerciseHistory = exerciseHistory,
+                onRetryExerciseHistory = exerciseViewModel::reloadHistory,
                 onNavigateToAiSettings = { navController.navigate("ai_context_settings") },
                 onNavigateToReminders = { navController.navigate("reminder_settings") },
             )

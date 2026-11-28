@@ -57,6 +57,8 @@ fun MainScaffold(
     onSaveExerciseRecord: (suspend (String) -> Unit)? = null,
     onNavigateToAiSettings: () -> Unit = {},
     onNavigateToReminders: () -> Unit = {},
+    exerciseHistory: com.vimalchaudhary07.neurogenai.viewmodel.ExerciseViewModel.HistoryState? = null,
+    onRetryExerciseHistory: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val wearableState by wearableViewModel.uiState.collectAsStateWithLifecycle()
@@ -147,6 +149,9 @@ fun MainScaffold(
                     currentEmotions = latestMood?.emotions.orEmpty(),
                     userConditions = userConditions,
                     onSaveRecord = onSaveExerciseRecord,
+                    history = exerciseHistory,
+                    onOpenRecord = onSelectJournalEntry,
+                    onRetryHistory = onRetryExerciseHistory,
                 )
             }
 
