@@ -70,6 +70,8 @@ fun ActiveChatScreen(
     }
     val listState = rememberLazyListState()
     var dismissedBreathingBreak by remember { mutableStateOf(false) }
+    var showBreathingGuide by remember { mutableStateOf(false) }
+    if (showBreathingGuide) com.vimalchaudhary07.neurogenai.ui.exercises.GentleBreathingDialog { showBreathingGuide = false; dismissedBreathingBreak = true }
     var speakingMessageId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(uiState.isSpeaking) {
@@ -228,8 +230,7 @@ fun ActiveChatScreen(
                         
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TextButton(onClick = {
-                                viewModel.requestBreathingBreak()
-                                Toast.makeText(context, "Breathing exercise started", Toast.LENGTH_SHORT).show()
+                                showBreathingGuide = true
                             }) {
                                 Text("Start", color = NeuroGenTeal, fontWeight = FontWeight.Bold)
                             }

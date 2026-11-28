@@ -56,7 +56,7 @@ val EXERCISE_CATALOGUE: List<Exercise> = listOf(
     Exercise(
         id = "box_breathing",
         name = "Box Breathing",
-        description = "A powerful 4-4-4-4 breath cycle that activates the parasympathetic nervous system instantly.",
+        description = "A paced 4-4-4-4 breathing exercise. Skip the holds if they are uncomfortable.",
         category = ExerciseCategory.BREATHING,
         durationMinutes = 5,
         difficulty = 1,
@@ -72,7 +72,7 @@ val EXERCISE_CATALOGUE: List<Exercise> = listOf(
             "Repeat 4-8 times",
         ),
         youtubeSearchQuery = "box breathing anxiety relief tutorial",
-        benefits = "Reduces cortisol, lowers heart rate, calms nervous system within minutes",
+        benefits = "May help some people feel calmer; results vary.",
     ),
     Exercise(
         id = "breathing_478",
@@ -92,7 +92,7 @@ val EXERCISE_CATALOGUE: List<Exercise> = listOf(
             "Repeat cycle 3-4 times",
         ),
         youtubeSearchQuery = "4 7 8 breathing technique sleep anxiety",
-        benefits = "Promotes sleep onset, reduces anxiety attacks, regulates nervous system",
+        benefits = "May support relaxation before sleep; not a treatment for anxiety attacks.",
     ),
     Exercise(
         id = "grounding_54321",
@@ -112,7 +112,7 @@ val EXERCISE_CATALOGUE: List<Exercise> = listOf(
             "Take a deep breath and notice how you feel",
         ),
         youtubeSearchQuery = "5 4 3 2 1 grounding technique anxiety",
-        benefits = "Immediately interrupts panic, brings attention to present moment, reduces dissociation",
+        benefits = "Can help shift attention to the present moment.",
     ),
     Exercise(
         id = "body_scan",
@@ -246,7 +246,7 @@ val EXERCISE_CATALOGUE: List<Exercise> = listOf(
     Exercise(
         id = "diaphragmatic_breathing",
         name = "Diaphragmatic Breathing",
-        description = "Deep belly breathing that activates the vagus nerve for instant calm.",
+        description = "Gentle belly breathing for relaxation at a comfortable pace.",
         category = ExerciseCategory.BREATHING,
         durationMinutes = 5,
         difficulty = 1,
@@ -261,7 +261,7 @@ val EXERCISE_CATALOGUE: List<Exercise> = listOf(
             "Continue for 5-10 minutes",
         ),
         youtubeSearchQuery = "diaphragmatic belly breathing anxiety calm vagus nerve",
-        benefits = "Immediate stress relief, lowers blood pressure, improves oxygen flow",
+        benefits = "May support relaxation; effects differ from person to person.",
     ),
     Exercise(
         id = "legs_up_wall",
@@ -327,7 +327,7 @@ val EXERCISE_CATALOGUE: List<Exercise> = listOf(
     Exercise(
         id = "cold_water_grounding",
         name = "Cold Water Grounding",
-        description = "Use cold water on wrists and face to quickly activate the dive reflex and stop panic.",
+        description = "Notice a comfortable cool sensation as a grounding exercise.",
         category = ExerciseCategory.GROUNDING,
         durationMinutes = 2,
         difficulty = 1,
@@ -342,12 +342,12 @@ val EXERCISE_CATALOGUE: List<Exercise> = listOf(
             "Take slow breaths while doing this",
         ),
         youtubeSearchQuery = "cold water panic attack grounding technique",
-        benefits = "Activates dive reflex, drops heart rate rapidly, effective for acute panic",
+        benefits = "May help redirect attention to the present; avoid extreme cold.",
     ),
     Exercise(
         id = "gratitude_journal",
         name = "Gratitude Practice",
-        description = "Writing 3 specific things you are grateful for rewires the brain toward positive states.",
+        description = "Reflect on three specific things you appreciate, if this feels useful.",
         category = ExerciseCategory.CBT,
         durationMinutes = 10,
         difficulty = 1,
@@ -362,12 +362,12 @@ val EXERCISE_CATALOGUE: List<Exercise> = listOf(
             "Close with one positive intention for the day",
         ),
         youtubeSearchQuery = "gratitude journaling depression mental health science",
-        benefits = "Increases serotonin and dopamine, reduces depressive symptoms, improves outlook",
+        benefits = "May support reflection and appreciation; not a treatment for depression.",
     ),
     Exercise(
         id = "hip_flexor_stretch",
         name = "Hip Flexor & Piriformis Stretch",
-        description = "Release emotional tension stored in the hips with targeted stretches.",
+        description = "Gentle stretches for the hips, within a comfortable range.",
         category = ExerciseCategory.STRETCHING,
         durationMinutes = 8,
         difficulty = 1,
@@ -382,7 +382,7 @@ val EXERCISE_CATALOGUE: List<Exercise> = listOf(
             "Gently press right knee down and fold forward",
         ),
         youtubeSearchQuery = "hip flexor stretch anxiety trauma release yoga",
-        benefits = "Hips store trauma and stress — releasing them brings emotional relief",
+        benefits = "May improve comfort and mobility; do not force a stretch.",
     ),
 )
 

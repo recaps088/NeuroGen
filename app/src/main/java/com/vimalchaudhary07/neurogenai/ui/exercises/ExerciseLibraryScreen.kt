@@ -94,6 +94,7 @@ fun ExerciseLibraryScreen(
     currentEmotions: List<String> = emptyList(),
     userConditions: List<String> = emptyList(),
     modifier: Modifier = Modifier,
+    onSaveRecord: (suspend (String) -> Unit)? = null,
 ) {
     val pagerState = rememberPagerState(pageCount = { 2 })
     val coroutineScope = rememberCoroutineScope()
@@ -168,8 +169,9 @@ fun ExerciseLibraryScreen(
                     emotions = currentEmotions,
                     conditions = userConditions,
                     hPad = hPad,
+                    onSaveRecord = onSaveRecord,
                 )
-                1 -> BodyMapTab(hPad = hPad)
+                1 -> BodyMapTab(hPad = hPad, onSaveRecord = onSaveRecord)
             }
         }
     }
@@ -185,7 +187,10 @@ private fun RecommendedTab(
     emotions: List<String>,
     conditions: List<String>,
     hPad: Dp,
+    onSaveRecord: (suspend (String) -> Unit)?,
 ) {
+    var showBreathing by remember { mutableStateOf(false) }
+    if (showBreathing) GentleBreathingDialog { showBreathing = false }
     val recommended = remember(moodScore, emotions, conditions) {
         getRecommendedExercises(moodScore, emotions, conditions)
     }
@@ -203,7 +208,10 @@ private fun RecommendedTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { MoodBanner(moodScore) }
-        items(recommended, key = { it.id }) { ExerciseCard(it) }
+        item {
+            Button(onClick = { showBreathing = true }, modifier = Modifier.fillMaxWidth()) { Text("One-minute guided breathing") }
+        }
+        items(recommended, key = { it.id }) { ExerciseCard(it, onSaveRecord) }
         if (remaining.isNotEmpty()) {
             item {
                 Text(
@@ -214,7 +222,7 @@ private fun RecommendedTab(
                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
                 )
             }
-            items(remaining, key = { "all_${it.id}" }) { ExerciseCard(it) }
+            items(remaining, key = { "all_${it.id}" }) { ExerciseCard(it, onSaveRecord) }
         }
     }
 }
@@ -242,7 +250,9 @@ private fun MoodBanner(moodScore: Int) {
 }
 
 @Composable
-private fun ExerciseCard(exercise: Exercise) {
+private fun ExerciseCard(exercise: Exercise, onSaveRecord: (suspend (String) -> Unit)? = null) {
+    var showGuide by remember { mutableStateOf(false) }
+    if (showGuide) GuidedExerciseDialog(exercise, { showGuide = false }, onSaveRecord)
     var expanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
@@ -337,6 +347,10 @@ private fun ExerciseCard(exercise: Exercise) {
                 }
             }
 
+            Button(onClick = { showGuide = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Text("Start offline exercise")
+            }
+
             // Expanded detail
             AnimatedVisibility(visible = expanded) {
                 Column(modifier = Modifier.padding(top = 12.dp)) {
@@ -397,7 +411,9 @@ private fun ExerciseCard(exercise: Exercise) {
                     OutlinedButton(
                         onClick = {
                             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(exercise.youtubeUrl()))
-                            context.startActivity(intent)
+                            try { context.startActivity(intent) } catch (_: android.content.ActivityNotFoundException) {
+                                android.widget.Toast.makeText(context, "No browser is available. Use the offline guide instead.", android.widget.Toast.LENGTH_SHORT).show()
+                            }
                         },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFCC0000)),
@@ -419,7 +435,7 @@ private fun ExerciseCard(exercise: Exercise) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BodyMapTab(hPad: Dp) {
+private fun BodyMapTab(hPad: Dp, onSaveRecord: (suspend (String) -> Unit)?) {
     val context = LocalContext.current
     var selectedGender by remember { mutableStateOf("male") }
     var selectedView by remember { mutableStateOf("parts") }
@@ -619,11 +635,16 @@ private fun BodyMapTab(hPad: Dp) {
                             factory = { ctx ->
                                 WebView(ctx).apply {
                                     settings.javaScriptEnabled = true
-                                    settings.domStorageEnabled = true
+                                    settings.domStorageEnabled = false
+                                    settings.blockNetworkLoads = true
+                                    settings.allowFileAccess = false
+                                    settings.allowContentAccess = false
                                     settings.useWideViewPort = true
                                     settings.loadWithOverviewMode = true
                                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                                    webViewClient = WebViewClient()
+                                    webViewClient = object : WebViewClient() {
+                                        override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean = true
+                                    }
                                     addJavascriptInterface(object {
                                         @JavascriptInterface
                                         fun onRegionClick(id: String) {
@@ -641,7 +662,11 @@ private fun BodyMapTab(hPad: Dp) {
                             update = { webView ->
                                 webView.loadDataWithBaseURL("file:///android_asset/body_map/", fullHtml, "text/html", "UTF-8", null)
                             },
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
+                            onRelease = { view ->
+                                view.removeJavascriptInterface("BodyMapInterface")
+                                view.destroy()
+                            }
                         )
                     }
                 }
@@ -714,7 +739,7 @@ private fun BodyMapTab(hPad: Dp) {
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        exercises.forEach { exercise -> ExerciseCard(exercise) }
+                        exercises.forEach { exercise -> ExerciseCard(exercise, onSaveRecord) }
                         Spacer(Modifier.height(8.dp))
                     }
                 }

@@ -54,9 +54,12 @@ fun MainScaffold(
     onNavigateToSecurity: () -> Unit = {},
     onNavigateToTrash: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onSaveExerciseRecord: (suspend (String) -> Unit)? = null,
 ) {
     val navController = rememberNavController()
     val wearableState by wearableViewModel.uiState.collectAsStateWithLifecycle()
+    val moodState by moodViewModel.uiState.collectAsStateWithLifecycle()
+    val latestMood = moodState.entries.maxByOrNull { it.timestamp }
 
     val navigationItems = listOf(
         NavigationItem("chat_home", "Talk", Icons.Rounded.ChatBubbleOutline),
@@ -138,8 +141,10 @@ fun MainScaffold(
 
             composable("exercises") {
                 ExerciseLibraryScreen(
-                    currentMoodScore = moodScore,
+                    currentMoodScore = latestMood?.score ?: moodScore,
+                    currentEmotions = latestMood?.emotions.orEmpty(),
                     userConditions = userConditions,
+                    onSaveRecord = onSaveExerciseRecord,
                 )
             }
 

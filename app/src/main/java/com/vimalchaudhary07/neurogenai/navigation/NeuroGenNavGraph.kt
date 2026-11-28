@@ -180,6 +180,7 @@ fun NeuroGenNavGraph(
         }
 
         composable("home") {
+            val exerciseViewModel: com.vimalchaudhary07.neurogenai.viewmodel.ExerciseViewModel = hiltViewModel()
             MainScaffold(
                 chatViewModel = hiltViewModel<ChatViewModel>(),
                 authViewModel = authViewModel,
@@ -197,6 +198,7 @@ fun NeuroGenNavGraph(
                 onNavigateToModelManagement = { navController.navigate("model_management") },
                 onNavigateToSecurity = { navController.navigate("security_settings") },
                 onNavigateToTrash = { navController.navigate("trash_bin") },
+                onSaveExerciseRecord = exerciseViewModel::saveRecord,
             )
         }
 
