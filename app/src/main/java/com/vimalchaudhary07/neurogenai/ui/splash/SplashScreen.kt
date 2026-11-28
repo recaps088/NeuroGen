@@ -81,10 +81,8 @@ fun SplashScreen(
     val logoPainter = produceState<BitmapPainter?>(initialValue = null) {
         value = withContext(Dispatchers.IO) {
             try {
-                context.resources.openRawResource(R.drawable.neurogen_logo).use { stream ->
-                    val bitmap = BitmapFactory.decodeStream(stream)
-                    BitmapPainter(bitmap.asImageBitmap())
-                }
+                BitmapFactory.decodeResource(context.resources, R.drawable.neurogen_logo)
+                    ?.let { BitmapPainter(it.asImageBitmap()) }
             } catch (e: Exception) {
                 null
             }
@@ -127,7 +125,7 @@ fun SplashScreen(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = "PersonalPsychologist",
+                text = "Private wellness companion",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = NeutralGray,
