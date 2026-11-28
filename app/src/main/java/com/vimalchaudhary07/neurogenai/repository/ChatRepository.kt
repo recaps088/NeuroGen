@@ -98,7 +98,8 @@ class ChatRepository @Inject constructor(
         chatMessageDao.updateSavedQuote(messageId, isSavedQuote)
     }
 
-    fun isLlmReady(): Boolean = llmEngine.isReady.value
+    fun isLlmReady(modelId: String? = null): Boolean =
+        if (modelId == null) llmEngine.isReady.value else llmEngine.isReadyFor(modelId)
 
     suspend fun initializeLlm(modelId: String) = llmEngine.initialize(modelId)
 

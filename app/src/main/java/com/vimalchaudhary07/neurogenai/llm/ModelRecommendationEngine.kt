@@ -37,13 +37,8 @@ class ModelRecommendationEngine @Inject constructor(
         )
     }
 
-    fun getRecommendedModelId(device: DeviceProfileUi): String = when {
-        device.totalRamMb >= 12000 -> "gemma3-9b"
-        device.totalRamMb >= 8000  -> "gemma3-4b"
-        device.totalRamMb >= 6000  -> "gemma3-2b"
-        device.totalRamMb >= 4000  -> "qwen25-1b"
-        else                       -> "tinyllama-1b"
-    }
+    fun getRecommendedModelId(device: DeviceProfileUi): String =
+        MODEL_CATALOGUE.first().id
 
     fun buildModelSelections(device: DeviceProfileUi): List<ModelSelectionUi> = getModelSelections(device)
 

@@ -141,13 +141,12 @@ class ChatViewModel @Inject constructor(
             }
 
             var activeModelId = userProfileRepository.getOrCreateProfile().activeModelId
-            if (activeModelId.isBlank()) {
+            if (activeModelId.isBlank() || !modelDownloadManager.isModelDownloaded(activeModelId)) {
                 val firstDownloaded = com.vimalchaudhary07.neurogenai.llm.MODEL_CATALOGUE.firstOrNull {
                     modelDownloadManager.isModelDownloaded(it.id)
                 }
                 if (firstDownloaded != null) {
                     activeModelId = firstDownloaded.id
-                    userProfileRepository.setActiveModel(activeModelId)
                 }
             }
 
@@ -163,7 +162,7 @@ class ChatViewModel @Inject constructor(
                 return@launch
             }
 
-            if (!chatRepository.isLlmReady()) {
+            if (!chatRepository.isLlmReady(activeModelId)) {
                 _uiState.update {
                     it.copy(
                         isGenerating = true,
@@ -175,6 +174,7 @@ class ChatViewModel @Inject constructor(
                 }
                 try {
                     chatRepository.initializeLlm(activeModelId)
+                    userProfileRepository.setActiveModel(activeModelId)
                 } catch (e: Exception) {
                     _uiState.update {
                         it.copy(

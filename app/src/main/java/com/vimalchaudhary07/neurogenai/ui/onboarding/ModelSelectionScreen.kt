@@ -35,6 +35,18 @@ fun ModelSelectionScreen(
     onSetupComplete: () -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val modelFilePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let { viewModel.importModel(it) } }
+    val openModelPage = {
+        val url = "https://huggingface.co/litert-community/Gemma3-1B-IT/tree/main"
+        try {
+            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+        } catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, "Open huggingface.co in a browser to download the model.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
 
     val sortedModels = remember(uiState.modelSelections) {
         uiState.modelSelections.sortedWith(
@@ -125,6 +137,18 @@ fun ModelSelectionScreen(
                 }
             }
 
+            Text("Accept the Gemma licence in your browser, download the Q4 block128 ekv4096 .task file, then import it here.", fontSize = 12.sp)
+            OutlinedButton(
+                onClick = { modelFilePicker.launch(arrayOf("*/*")) },
+                enabled = !uiState.isAnyDownloadActive && !uiState.isActivating,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Import downloaded .task model") }
+            if (uiState.isActivating) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text("Initializing offline AI model…")
+            }
+            uiState.activationError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+
             // Model list
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -161,7 +185,7 @@ fun ModelSelectionScreen(
                                 },
                                 onDownloadTapped = {
                                     viewModel.selectModel(recommendedItem.model.id)
-                                    viewModel.startDownload(recommendedItem.model.id)
+                                    openModelPage()
                                 },
                                 onCancelTapped = { viewModel.cancelDownload(recommendedItem.model.id) },
                                 onSetActiveTapped = { viewModel.setActiveModel(recommendedItem.model.id) },
@@ -202,7 +226,7 @@ fun ModelSelectionScreen(
                             },
                             onDownloadTapped = {
                                 viewModel.selectModel(selection.model.id)
-                                viewModel.startDownload(selection.model.id)
+                                openModelPage()
                             },
                             onCancelTapped = { viewModel.cancelDownload(selection.model.id) },
                             onSetActiveTapped = { viewModel.setActiveModel(selection.model.id) },
@@ -212,7 +236,7 @@ fun ModelSelectionScreen(
             }
 
             // "Start NeuroGen" button once any model is ready
-            if (uiState.downloadedModelIds.isNotEmpty()) {
+            if (uiState.isModelReady && !uiState.isActivating) {
                 Button(
                     onClick = onSetupComplete,
                     modifier = Modifier

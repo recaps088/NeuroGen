@@ -1,8 +1,7 @@
 package com.vimalchaudhary07.neurogenai.llm
 
-// All download URLs in this catalogue are VERIFIED publicly accessible without
-// a HuggingFace account. Gated litert-community repos (which caused HTTP 401)
-// have been replaced with publicly available bartowski/Qwen/TheBloke alternatives.
+// Keep only packages intended for the current MediaPipe runtime.
+ // GGUF models require a separate compatible engine and must not be offered here.
 data class LlmModel(
     val id: String,
     val displayName: String,
@@ -23,144 +22,20 @@ data class LlmModel(
 enum class ModelTier { LITE, STANDARD, PERFORMANCE, FLAGSHIP }
 
 val MODEL_CATALOGUE: List<LlmModel> = listOf(
-
-    // LITE tier
     LlmModel(
-        id = "tinyllama-1b",
-        displayName = "TinyLlama 1.1B",
-        developer = "Meta / Community",
-        parameterCount = "1.1B",
-        diskSizeMb = 669,
-        ramRequiredMb = 1200,
-        tokensPerSecond = "40-55 tok/s",
-        qualityRating = 1,
-        personalityScore = "Basic",
-        tier = ModelTier.LITE,
-        huggingFaceId = "TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF",
-        downloadUrl = "https://huggingface.co/TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF/resolve/main/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf",
-        recommendationReason = "Ultra-lightweight. Very low RAM. Limited emotional depth.",
-        fileExtension = "gguf",
-    ),
-
-    LlmModel(
-        id = "qwen25-1b",
-        displayName = "Qwen 2.5 1.5B",
-        developer = "Alibaba",
-        parameterCount = "1.5B",
-        diskSizeMb = 950,
+        id = "gemma3-1b-task",
+        displayName = "Gemma 3 1B (MediaPipe)",
+        developer = "Google / LiteRT Community",
+        parameterCount = "1B",
+        diskSizeMb = 660,
         ramRequiredMb = 1800,
-        tokensPerSecond = "26-35 tok/s",
-        qualityRating = 3,
-        personalityScore = "Good",
-        tier = ModelTier.STANDARD,
-        huggingFaceId = "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
-        downloadUrl = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
-        recommendationReason = "Excellent multilingual support. Best for Hindi/regional language users.",
-        fileExtension = "gguf",
-    ),
-
-    // STANDARD tier
-    LlmModel(
-        id = "gemma3-2b",
-        displayName = "Gemma 3 2B",
-        developer = "Google / bartowski",
-        parameterCount = "2B",
-        diskSizeMb = 1500,
-        ramRequiredMb = 2500,
-        tokensPerSecond = "20-30 tok/s",
-        qualityRating = 3,
-        personalityScore = "Good",
-        tier = ModelTier.STANDARD,
-        huggingFaceId = "bartowski/gemma-3-2b-it-GGUF",
-        downloadUrl = "https://huggingface.co/bartowski/gemma-3-2b-it-GGUF/resolve/main/gemma-3-2b-it-Q4_K_M.gguf",
-        recommendationReason = "Good quality and speed for 6 GB RAM devices.",
-        fileExtension = "gguf",
-    ),
-
-    LlmModel(
-        id = "qwen25-3b",
-        displayName = "Qwen 2.5 3B",
-        developer = "Alibaba",
-        parameterCount = "3B",
-        diskSizeMb = 1800,
-        ramRequiredMb = 3000,
-        tokensPerSecond = "18-28 tok/s",
-        qualityRating = 3,
-        personalityScore = "Good",
-        tier = ModelTier.STANDARD,
-        huggingFaceId = "Qwen/Qwen2.5-3B-Instruct-GGUF",
-        downloadUrl = "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
-        recommendationReason = "Multilingual, good emotional reasoning for 6 GB RAM devices.",
-        fileExtension = "gguf",
-    ),
-
-    // PERFORMANCE tier
-    LlmModel(
-        id = "llama32-3b",
-        displayName = "Llama 3.2 3B",
-        developer = "Meta",
-        parameterCount = "3B",
-        diskSizeMb = 1900,
-        ramRequiredMb = 3200,
-        tokensPerSecond = "15-22 tok/s",
-        qualityRating = 4,
-        personalityScore = "Very Good",
-        tier = ModelTier.PERFORMANCE,
-        huggingFaceId = "bartowski/Llama-3.2-3B-Instruct-GGUF",
-        downloadUrl = "https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf",
-        recommendationReason = "Broad knowledge, good contextual understanding across diverse topics.",
-        fileExtension = "gguf",
-    ),
-
-    LlmModel(
-        id = "phi4-mini",
-        displayName = "Phi-4 Mini",
-        developer = "Microsoft",
-        parameterCount = "3.8B",
-        diskSizeMb = 2300,
-        ramRequiredMb = 4000,
-        tokensPerSecond = "13-20 tok/s",
-        qualityRating = 4,
-        personalityScore = "Very Good",
-        tier = ModelTier.PERFORMANCE,
-        huggingFaceId = "bartowski/phi-4-mini-instruct-GGUF",
-        downloadUrl = "https://huggingface.co/bartowski/phi-4-mini-instruct-GGUF/resolve/main/phi-4-mini-instruct-Q4_K_M.gguf",
-        recommendationReason = "Strong logical reasoning. Slightly less conversational warmth than Llama.",
-        fileExtension = "gguf",
-    ),
-
-    LlmModel(
-        id = "gemma3-4b",
-        displayName = "Gemma 3 4B *",
-        developer = "Google / bartowski",
-        parameterCount = "4B",
-        diskSizeMb = 2800,
-        ramRequiredMb = 4500,
-        tokensPerSecond = "12-18 tok/s",
-        qualityRating = 5,
-        personalityScore = "Exceptional",
-        tier = ModelTier.PERFORMANCE,
-        huggingFaceId = "bartowski/gemma-3-4b-it-GGUF",
-        downloadUrl = "https://huggingface.co/bartowski/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf",
-        recommendationReason = "Best overall. Deep empathy, therapy-quality responses. Recommended for 8 GB+ RAM.",
-        fileExtension = "gguf",
-    ),
-
-    // FLAGSHIP tier
-    LlmModel(
-        id = "gemma3-9b",
-        displayName = "Gemma 3 9B",
-        developer = "Google / bartowski",
-        parameterCount = "9B",
-        diskSizeMb = 5800,
-        ramRequiredMb = 8000,
-        tokensPerSecond = "7-12 tok/s",
-        qualityRating = 5,
-        personalityScore = "Exceptional",
-        tier = ModelTier.FLAGSHIP,
-        huggingFaceId = "bartowski/gemma-3-9b-it-GGUF",
-        downloadUrl = "https://huggingface.co/bartowski/gemma-3-9b-it-GGUF/resolve/main/gemma-3-9b-it-Q4_K_M.gguf",
-        recommendationReason = "Maximum quality. Closest to real therapist-level conversation. Requires 12 GB RAM.",
-        fileExtension = "gguf",
+        tokensPerSecond = "Device dependent",
+        qualityRating = 2,
+        personalityScore = "Not evaluated",
+        tier = ModelTier.LITE,
+        huggingFaceId = "litert-community/Gemma3-1B-IT",
+        downloadUrl = "https://huggingface.co/litert-community/Gemma3-1B-IT/resolve/main/Gemma3-1B-IT_multi-prefill-seq_q4_block128_ekv4096.task",
+        recommendationReason = "Official Android inference package. Accept the Gemma licence on Hugging Face, download the .task file and import it from local storage.",
+        fileExtension = "task",
     ),
 )
