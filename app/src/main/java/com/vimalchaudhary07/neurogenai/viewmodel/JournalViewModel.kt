@@ -89,14 +89,15 @@ class JournalViewModel @Inject constructor(
     }
 
     override fun selectEntry(entryId: String) {
+        _uiState.update { it.copy(isLoadingEntry = true, selectedEntry = null, errorMessage = null) }
         viewModelScope.launch {
             runCatching { journalRepository.selectEntry(entryId) }
                 .onSuccess { entry ->
-                    _uiState.update { it.copy(selectedEntry = entry?.toUi()) }
+                    _uiState.update { it.copy(selectedEntry = entry?.toUi(), isLoadingEntry = false, errorMessage = if (entry == null) "Journal entry not found." else null) }
                 }
                 .onFailure { throwable ->
                     _uiState.update {
-                        it.copy(errorMessage = throwable.message ?: "Unable to open journal entry.")
+                        it.copy(isLoadingEntry = false, errorMessage = "Unable to open journal entry.")
                     }
                 }
         }
@@ -150,6 +151,19 @@ class JournalViewModel @Inject constructor(
                         it.copy(isSaving = false, errorMessage = throwable.message ?: "Unable to delete journal entry.")
                     }
                 }
+        }
+    }
+
+    override fun editEntry(entryId: String, content: String, moodScore: Int?) {
+        if (_uiState.value.isSaving || _uiState.value.isGeneratingReflection || content.isBlank()) return
+        _uiState.update { it.copy(isSaving = true, errorMessage = null) }
+        viewModelScope.launch {
+            try {
+                val updated = journalRepository.editEntry(entryId, content, moodScore)
+                _uiState.update { it.copy(selectedEntry = updated.toUi(), editRevision = it.editRevision + 1) }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { _uiState.update { it.copy(errorMessage = "Could not save your changes. Try again.") } }
+            finally { _uiState.update { it.copy(isSaving = false) } }
         }
     }
 

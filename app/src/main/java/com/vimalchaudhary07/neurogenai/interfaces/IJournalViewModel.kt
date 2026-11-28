@@ -17,4 +17,5 @@ interface IJournalViewModel {
     fun deleteEntry(entryId: String) = Unit
     fun clearError() = Unit
     fun generateReflection(entryId: String) = Unit
+    fun editEntry(entryId: String, content: String, moodScore: Int?) = Unit
 }

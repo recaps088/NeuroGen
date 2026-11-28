@@ -93,6 +93,45 @@ fun JournalEntryScreen(
         }
     }
     var confirmDelete by remember { mutableStateOf(false) }
+    var showEdit by remember { mutableStateOf(false) }
+    var editText by remember { mutableStateOf("") }
+    var editMood by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(uiState.editRevision) {
+        if (uiState.editRevision > 0 && showEdit) {
+            showEdit = false
+            editText = ""
+            Toast.makeText(context, "Journal changes saved.", Toast.LENGTH_SHORT).show()
+        }
+    }
+    if (showEdit) {
+        AlertDialog(
+            onDismissRequest = { if (!uiState.isSaving) { showEdit = false; editText = "" } },
+            title = { Text("Edit journal entry") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(value = editText, onValueChange = { editText = it }, label = { Text("Journal text") },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp), enabled = !uiState.isSaving)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Attach mood score", Modifier.weight(1f))
+                        Switch(checked = editMood != null, enabled = !uiState.isSaving,
+                            onCheckedChange = { editMood = if (it) 5 else null })
+                    }
+                    editMood?.let { score ->
+                        Text("Mood: $score / 10")
+                        Slider(value = score.toFloat(), onValueChange = { editMood = it.toInt() }, valueRange = 1f..10f,
+                            steps = 8, enabled = !uiState.isSaving)
+                    }
+                    Text("Saving changes replaces any previous AI reflection with a rule-based insight.", style = MaterialTheme.typography.bodySmall)
+                    uiState.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = { TextButton(enabled = !uiState.isSaving && editText.isNotBlank(),
+                onClick = { viewModel.editEntry(entryId, editText, editMood) }) {
+                Text(if (uiState.isSaving) "Saving…" else "Save changes")
+            } },
+            dismissButton = { TextButton(enabled = !uiState.isSaving, onClick = { showEdit = false; editText = "" }) { Text("Cancel") } }
+        )
+    }
     if (confirmDelete) {
         AlertDialog(onDismissRequest = { confirmDelete = false },
             title = { Text("Delete this journal entry?") },
@@ -161,6 +200,9 @@ fun JournalEntryScreen(
                             )
                         }
                     } else {
+                        IconButton(enabled = !uiState.isSaving && !uiState.isGeneratingReflection && uiState.selectedEntry != null, onClick = {
+                            uiState.selectedEntry?.let { editText = it.content; editMood = it.moodScore; showEdit = true }
+                        }) { Icon(Icons.Rounded.Edit, contentDescription = "Edit journal") }
                         IconButton(onClick = { confirmDelete = true }, enabled = !uiState.isSaving && !uiState.isGeneratingReflection) {
                             Icon(
                                 imageVector = Icons.Rounded.Delete,
@@ -445,7 +487,8 @@ fun JournalEntryScreen(
                         }
                     } else {
                         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+                            if (uiState.isLoadingEntry) CircularProgressIndicator()
+                            else Text(uiState.errorMessage ?: "Journal entry not found.")
                         }
                     }
                 }

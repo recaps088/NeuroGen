@@ -55,6 +55,20 @@ class JournalRepository @Inject constructor(
         return entry
     }
 
+    suspend fun editEntry(entryId: String, content: String, moodScore: Int?): JournalEntry {
+        databaseManager.awaitInitialized()
+        val clean = content.trim()
+        require(clean.isNotEmpty()) { "Journal entry cannot be empty." }
+        return databaseHolder.getDatabase().withTransaction {
+            val existing = requireNotNull(journalEntryDao.getById(entryId)) { "Entry no longer exists." }
+            val score = moodScore?.coerceIn(MIN_MOOD_SCORE, MAX_MOOD_SCORE)
+            val updated = existing.copy(content = clean, moodScore = score, aiInsight = buildLocalInsight(clean, score))
+            journalEntryDao.update(updated)
+            syncFts(updated)
+            updated
+        }
+    }
+
     suspend fun saveGeneratedInsight(entryId: String, insight: String): JournalEntry {
         databaseManager.awaitInitialized()
         return databaseHolder.getDatabase().withTransaction {

@@ -252,6 +252,12 @@ fun ModelSelectionScreen(
                         color = Color.White,
                     )
                 }
+            } else {
+                TextButton(onClick = onSetupComplete, enabled = !uiState.isActivating &&
+                    uiState.downloadStates.values.none { it is ModelDownloadState.Downloading || it is ModelDownloadState.Verifying },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                    Text("Continue without AI · set up later in Settings")
+                }
             }
         }
     }
