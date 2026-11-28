@@ -57,15 +57,15 @@ fun SplashScreen(
 
     // Monitor elapsed seconds to show retry warnings after 10s if not ready
     var secondsElapsed by remember { mutableStateOf(0) }
-    LaunchedEffect(startupState) {
-        if (startupState is StartupState.Ready) return@LaunchedEffect
+    LaunchedEffect(startupState, isStateLoaded) {
+        if (startupState is StartupState.Ready && isStateLoaded) return@LaunchedEffect
         while (true) {
             delay(1000)
             secondsElapsed++
         }
     }
 
-    val showRetryUI = secondsElapsed >= 10 && startupState !is StartupState.Ready
+    val showRetryUI = secondsElapsed >= 10 && (startupState !is StartupState.Ready || !isStateLoaded)
 
     // Navigate once BOTH the minimum delay passed AND startup completed successfully AND state is loaded
     val isReady = startupState is StartupState.Ready && isStateLoaded

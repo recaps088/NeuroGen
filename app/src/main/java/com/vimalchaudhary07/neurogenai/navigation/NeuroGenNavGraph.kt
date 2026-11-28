@@ -104,7 +104,7 @@ fun NeuroGenNavGraph(
                         }
 
                         // Setup complete, no PIN → go directly to home
-                        !state.hasPinSet -> {
+                        !state.hasPinSet || !state.isLocked -> {
                             navController.navigate("home") {
                                 popUpTo("splash") { inclusive = true }
                             }

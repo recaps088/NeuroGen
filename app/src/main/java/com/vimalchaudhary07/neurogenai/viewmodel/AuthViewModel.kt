@@ -165,7 +165,6 @@ class AuthViewModel @Inject constructor(
             authRepository.savePin(pin)
             _uiState.value = _uiState.value.copy(
                 hasPinSet = true,
-                isSetupComplete = true,
                 pinError = false,
                 isLocked = false, // Just set up — don't lock immediately
             )

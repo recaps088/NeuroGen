@@ -98,6 +98,12 @@ fun SecurityScreen(
             OutlinedButton(onClick = onBackup, modifier = Modifier.fillMaxWidth()) {
                 Text("Encrypted backup and restore")
             }
+            if (uiState.hasPinSet) {
+                OutlinedButton(onClick = { viewModel.lock() }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Lock now")
+                }
+                Text("With a PIN configured, NeuroGen locks after one minute in the background. Screenshots and recent-app previews are blocked.", fontSize = 12.sp)
+            }
             // Description card
             Card(
                 colors = CardDefaults.cardColors(
