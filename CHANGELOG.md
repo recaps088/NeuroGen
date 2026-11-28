@@ -10,6 +10,17 @@ Both agents update this file on every push to develop.
 
 ## [Unreleased]
 
+### Development - 2026-11-28 (foundation, unverified Android build)
+- Preserve encrypted databases and keys on startup failure; disable automatic cloud backups and verify explicit resets.
+- Restrict model catalogue to MediaPipe-compatible packages, support manual import and surface activation failure.
+- Migrate PINs to salted PBKDF2 with persistent retry limits; extend crisis screening and add crisis resources.
+- Request on-device speech recognition and select non-networked TTS; await journal writes and commit final dictation.
+- Check actual Health Connect permission and readings; remove fake heart-rate values.
+- Add AES-GCM encrypted logical backup and transactional restore with tests.
+- Share chat state across navigation, persist conversation recaps, remove fabricated recap and nonfunctional post-session mood controls.
+- Local standalone JVM checks: 15 PIN/crisis assertions and 6 backup encryption assertions passed. Android build, tests and physical-device validation remain pending.
+
+
 ### UI - 2026-05-26 (Bug Fixes)
 - [Fix] BiometricLockScreen: replaced fake `viewModel.unlock()` auto-call with a real `androidx.biometric.BiometricPrompt` dialog. App no longer unlocks itself without user interaction. "Use PIN instead" / "Use Biometric" buttons switch between modes correctly.
 - [Fix] AuthViewModel: reset `pinError = false` at start of each `submitPin()` so repeated wrong PIN attempts correctly re-trigger the shake animation in the UI.
