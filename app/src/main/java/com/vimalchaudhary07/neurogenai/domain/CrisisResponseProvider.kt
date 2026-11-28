@@ -1,16 +1,18 @@
 package com.vimalchaudhary07.neurogenai.domain
 
 object CrisisResponseProvider {
-    val message: String = """
-        I hear you, and I'm here with you right now.
-        What you're feeling is real and it matters deeply.
-        Please reach out to someone who can support you:
+    // India: https://telemanas.mohfw.gov.in/ and https://www.india.gov.in/directory/helpline
+    const val INDIA_EMERGENCY = "112"
+    const val INDIA_SUPPORT = "14416"
+    val message = """
+        I'm sorry things feel so painful right now. Your safety matters, and you deserve support from a real person.
 
-        iCall (India): 9152987821
-        Vandrevala Foundation: 1860-2662-345 (24/7)
-        AASRA: 9820466627
-        International: findahelpline.com
+        If you might hurt yourself or are in immediate danger, contact local emergency services now or go to the nearest emergency department. If possible, stay with someone you trust.
 
-        You don't have to face this alone.
+        India emergency services: $INDIA_EMERGENCY
+        India Tele-MANAS mental health support: $INDIA_SUPPORT
+        Outside India: contact your local emergency number. For other support lines, see findahelpline.com when online.
+
+        NeuroGen is not a therapist or emergency service.
     """.trimIndent()
 }

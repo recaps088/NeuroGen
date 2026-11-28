@@ -36,9 +36,14 @@ class ChatRepository @Inject constructor(
         return session
     }
 
-    suspend fun endSession(sessionId: String, summary: String) {
+    suspend fun getSession(sessionId: String): ChatSession? {
         databaseManager.awaitInitialized()
-        val session = chatSessionDao.getSessionById(sessionId) ?: return
+        return chatSessionDao.getSessionById(sessionId)
+    }
+
+    suspend fun endSession(sessionId: String, summary: String): Boolean {
+        databaseManager.awaitInitialized()
+        val session = requireNotNull(chatSessionDao.getSessionById(sessionId)) { "Session no longer exists." }
         chatSessionDao.update(
             session.copy(
                 endTime = System.currentTimeMillis(),
@@ -46,6 +51,7 @@ class ChatRepository @Inject constructor(
                 messageCount = chatMessageDao.countMessages(sessionId),
             ),
         )
+        return session.endTime == null
     }
 
     fun getSessions(): Flow<List<ChatSession>> = flow {
@@ -98,7 +104,8 @@ class ChatRepository @Inject constructor(
         chatMessageDao.updateSavedQuote(messageId, isSavedQuote)
     }
 
-    fun isLlmReady(): Boolean = llmEngine.isReady.value
+    fun isLlmReady(modelId: String? = null): Boolean =
+        if (modelId == null) llmEngine.isReady.value else llmEngine.isReadyFor(modelId)
 
     suspend fun initializeLlm(modelId: String) = llmEngine.initialize(modelId)
 

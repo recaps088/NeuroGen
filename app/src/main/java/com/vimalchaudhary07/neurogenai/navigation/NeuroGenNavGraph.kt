@@ -1,6 +1,7 @@
 package com.vimalchaudhary07.neurogenai.navigation
 
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -188,7 +189,7 @@ fun NeuroGenNavGraph(
                 userName = configuredName,
                 moodScore = 5,
                 userConditions = userConditions,
-                onStartChat = { navController.navigate("active_chat") },
+                onStartChat = { navController.navigate("active_chat") { launchSingleTop = true } },
                 onSessionSelected = { navController.navigate("active_chat") },
                 onAddMoodClick = { navController.navigate("mood_entry") },
                 onAddJournalEntry = { navController.navigate("journal_entry/new") },
@@ -199,29 +200,33 @@ fun NeuroGenNavGraph(
             )
         }
 
-        composable("active_chat") {
-            val chatViewModel: ChatViewModel = hiltViewModel()
-            ActiveChatScreen(
-                viewModel = chatViewModel,
-                onBack = {
-                    navController.navigate("session_summary/current") {
+        composable("active_chat") { entry ->
+            val homeEntry = remember(entry) { navController.getBackStackEntry("home") }
+            val chatViewModel: ChatViewModel = hiltViewModel(homeEntry)
+            val finish: () -> Unit = {
+                val completedId = chatViewModel.uiState.value.activeSessionId
+                if (completedId != null) {
+                    chatViewModel.endSession()
+                    navController.navigate("session_summary/$completedId") {
                         popUpTo("active_chat") { inclusive = true }
+                        launchSingleTop = true
                     }
-                },
-            )
+                } else {
+                    navController.popBackStack()
+                }
+            }
+            BackHandler(onBack = finish)
+            ActiveChatScreen(viewModel = chatViewModel, onBack = finish)
         }
 
         composable("session_summary/{sessionId}") { backStackEntry ->
             val sessionId = backStackEntry.arguments?.getString("sessionId").orEmpty()
-            val chatViewModel: ChatViewModel = hiltViewModel()
+            val homeEntry = remember(backStackEntry) { navController.getBackStackEntry("home") }
+            val chatViewModel: ChatViewModel = hiltViewModel(homeEntry)
             SessionSummaryScreen(
                 viewModel = chatViewModel,
                 sessionId = sessionId,
-                onSaveSession = {
-                    navController.navigate("home") {
-                        popUpTo("home") { inclusive = true }
-                    }
-                },
+                onSaveSession = { navController.popBackStack("home", inclusive = false) },
                 onViewTranscript = {},
             )
         }
@@ -276,7 +281,14 @@ fun NeuroGenNavGraph(
             SecurityScreen(
                 viewModel = authViewModel,
                 onBack = { navController.popBackStack() },
+                onBackup = { navController.navigate("backup_settings") },
             )
+        }
+        composable("backup_settings") {
+            val backupViewModel: com.vimalchaudhary07.neurogenai.viewmodel.BackupViewModel = hiltViewModel()
+            com.vimalchaudhary07.neurogenai.ui.settings.BackupScreen(backupViewModel) {
+                navController.popBackStack()
+            }
         }
     }
 }

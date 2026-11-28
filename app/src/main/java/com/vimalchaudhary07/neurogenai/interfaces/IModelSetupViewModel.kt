@@ -12,6 +12,7 @@ interface IModelSetupViewModel {
     // ── Download lifecycle ─────────────────────────────────────────────────────
     fun startDownload(modelId: String? = null)
     fun cancelDownload(modelId: String? = null)
+    fun importModel(uri: android.net.Uri, modelId: String? = null)
 
     // ── Model management ───────────────────────────────────────────────────────
     fun setActiveModel(modelId: String)

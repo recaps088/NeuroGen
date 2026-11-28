@@ -39,7 +39,8 @@ fun SessionHomeScreen(
     viewModel: IChatViewModel,
     userName: String = "Vimal",
     onStartChat: () -> Unit,
-    onSessionSelected: (sessionId: String) -> Unit
+    onSessionSelected: (sessionId: String) -> Unit,
+    wearableHeartRate: Int? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     
@@ -106,11 +107,7 @@ fun SessionHomeScreen(
                 }
 
                 // Heart rate wearable status ring
-                uiState.wearableData?.let { data ->
-                    if (data.isConnected) {
-                        WearableStatusCard(heartRate = data.heartRateBpm ?: 72)
-                    }
-                }
+                wearableHeartRate?.let { WearableStatusCard(heartRate = it) }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -234,7 +231,6 @@ fun SessionHomeScreen(
                             viewModel = viewModel,
                             onSessionClick = {
                                 viewModel.selectSession(session.id)
-                                onSessionSelected(session.id)
                             }
                         )
                     }

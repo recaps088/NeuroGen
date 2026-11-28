@@ -99,6 +99,9 @@ data class ModelSetupUiState(
     val isLoading: Boolean = true,
     /** Total bytes used by all downloaded models. */
     val totalStorageUsedMb: Long = 0L,
+    val isActivating: Boolean = false,
+    val activationError: String? = null,
+    val isModelReady: Boolean = false,
 ) {
     /** Convenience: download state for a specific model. */
     fun downloadStateFor(modelId: String): ModelDownloadState =

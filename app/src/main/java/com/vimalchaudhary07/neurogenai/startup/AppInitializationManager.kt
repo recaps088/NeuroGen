@@ -33,9 +33,6 @@ class AppInitializationManager @Inject constructor(
     private val startupMutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    @Volatile
-    private var recoveryAttempts = 0
-
     fun startInitialization() {
         scope.launch {
             startupMutex.withLock {
@@ -72,39 +69,13 @@ class AppInitializationManager @Inject constructor(
 
         when (dbState) {
             is DatabaseState.Success -> {
-                recoveryAttempts = 0
                 Log.d("STARTUP_DEBUG", "STARTUP_DEBUG: startupStateChanged to DatabaseReady")
                 _state.value = StartupState.DatabaseReady
                 proceedToAuth()
             }
             is DatabaseState.Error -> {
-                Log.e("STARTUP_DEBUG", "STARTUP_DEBUG: Database error. recoveryAttempts=$recoveryAttempts")
-                if (recoveryAttempts < 2) {
-                    recoveryAttempts++
-                    Log.w("STARTUP_DEBUG", "STARTUP_DEBUG: Initiating DB reset (Attempt $recoveryAttempts of 2)...")
-                    _state.value = StartupState.RecoveringDatabase
-
-                    try {
-                        databaseManager.resetDatabase()
-
-                        // RC5 FIX: Do NOT reset onboardingComplete here.
-                        // Only clear auth if this is genuinely a fresh start (no data existed).
-                        // Resetting onboardingComplete = false here destroys restored sessions.
-                        // The user's onboarding/auth state is in DataStore — untouched by DB reset.
-                        // NOTE: intentionally NOT calling setOnboardingComplete(false)
-
-                        Log.d("STARTUP_DEBUG", "STARTUP_DEBUG: DB reset succeeded, retrying startup...")
-                        executeStartup()
-                    } catch (e: Exception) {
-                        Log.e("STARTUP_DEBUG", "STARTUP_DEBUG: DB reset failed: ${e.message}")
-                        _state.value = StartupState.Error("Database reset failed: ${e.localizedMessage}")
-                    }
-                } else {
-                    Log.e("STARTUP_DEBUG", "STARTUP_DEBUG: Recovery attempts exceeded. Fatal error.")
-                    _state.value = StartupState.Error(
-                        "FATAL DATABASE ERROR: ${dbState.message}. Please restore from backup or reset the app."
-                    )
-                }
+                Log.w("STARTUP_DEBUG", "Database unavailable; preserving existing data.")
+                _state.value = StartupState.Error("Unable to open the secure database. Existing data has been preserved. Please retry.")
             }
             else -> {}
         }
@@ -122,7 +93,9 @@ class AppInitializationManager @Inject constructor(
             // getOrCreateProfile uses IGNORE conflict — will not overwrite a restored profile
             userProfileRepository.getOrCreateProfile()
         } catch (e: Exception) {
-            Log.e("STARTUP_DEBUG", "STARTUP_DEBUG: Auth/Profile loading error: ${e.message}")
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            _state.value = StartupState.Error("Authentication could not be initialized. Please retry.")
+            return
         }
 
         Log.d("STARTUP_DEBUG", "STARTUP_DEBUG: startupStateChanged to Ready")
@@ -131,24 +104,28 @@ class AppInitializationManager @Inject constructor(
 
     suspend fun resetDatabase(): Boolean = withContext(Dispatchers.IO) {
         startupMutex.withLock {
-            recoveryAttempts = 0
-            Log.d("RECOVERY_DEBUG", "RECOVERY_DEBUG: Manual DB reset started")
-            databaseManager.resetDatabase()
+            _state.value = StartupState.RecoveringDatabase
             try {
+                databaseManager.resetDatabase()
+                if (databaseManager.state.value !is DatabaseState.Success) {
+                    _state.value = StartupState.Error("Database reset failed. Please retry.")
+                    return@withLock false
+                }
                 authRepository.removeAllAuth()
                 authRepository.setOnboardingComplete(false)
+                executeStartup()
+                _state.value is StartupState.Ready
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Log.e("RECOVERY_DEBUG", "Failed to reset auth prefs: ${e.message}")
+                _state.value = StartupState.Error("Database reset failed. Please retry.")
+                false
             }
-            Log.d("RECOVERY_DEBUG", "RECOVERY_DEBUG: Manual DB reset complete")
-            executeStartup()
-            true
         }
     }
 
     suspend fun retry() = withContext(Dispatchers.IO) {
         startupMutex.withLock {
-            recoveryAttempts = 0
             Log.d("STARTUP_DEBUG", "STARTUP_DEBUG: Retry triggered.")
             executeStartup()
         }

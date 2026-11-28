@@ -89,12 +89,14 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isStateLoaded = false) // Trigger overlay loader
             val success = startupCoordinator.resetDatabase()
-            _uiState.value = _uiState.value.copy(
-                isSetupComplete = false,
-                hasPinSet = false,
-                biometricEnabled = false,
-                isStateLoaded = true,
-            )
+            if (success) {
+                _uiState.value = _uiState.value.copy(
+                    isSetupComplete = false,
+                    hasPinSet = false,
+                    biometricEnabled = false,
+                    isStateLoaded = true,
+                )
+            }
             withContext(Dispatchers.Main) {
                 if (success) {
                     android.widget.Toast.makeText(context, "Database reset completed successfully.", android.widget.Toast.LENGTH_SHORT).show()
@@ -143,11 +145,18 @@ class AuthViewModel @Inject constructor(
     // ── PIN ───────────────────────────────────────────────────────────────────
 
     override fun submitPin(pin: String) {
+        if (_uiState.value.isAuthenticating) return
+        _uiState.value = _uiState.value.copy(pinError = false, isAuthenticating = true)
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(pinError = false)
-            val valid = withContext(Dispatchers.IO) { authRepository.validatePin(pin) }
-            if (valid) unlock()
-            else _uiState.value = _uiState.value.copy(pinError = true)
+            try {
+                val valid = withContext(Dispatchers.IO) { authRepository.validatePin(pin) }
+                if (valid) unlock()
+                else _uiState.value = _uiState.value.copy(pinError = true, isAuthenticating = false)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.value = _uiState.value.copy(pinError = true, isAuthenticating = false)
+            }
         }
     }
 

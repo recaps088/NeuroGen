@@ -111,6 +111,17 @@ fun ProfileScreen(
     var tone by remember(authState.tonePreference) { mutableStateOf(authState.tonePreference) }
     var showSavedBanner by remember { mutableStateOf(false) }
     var showWearableSheet by remember { mutableStateOf(false) }
+    var showCrisisResources by remember { mutableStateOf(false) }
+    var pendingWearable by remember { mutableStateOf<WearableBrand?>(null) }
+    val healthPermissions = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.health.connect.client.PermissionController.createRequestPermissionResultContract()
+    ) { _ ->
+        pendingWearable?.let { wearableViewModel.connectBrand(it) }
+        pendingWearable = null
+    }
+    if (showCrisisResources) {
+        com.vimalchaudhary07.neurogenai.ui.safety.CrisisResourcesDialog { showCrisisResources = false }
+    }
 
     // Auto-hide saved banner after 2 seconds
     LaunchedEffect(showSavedBanner) {
@@ -422,11 +433,15 @@ fun ProfileScreen(
 
             // ── Wearable Section ─────────────────────────────────────────
             ProfileSection(title = "Connected Wearable", icon = "⌚") {
-                if (wearableState.connectedBrand != null) {
+                wearableState.errorMessage?.let { Text(it, color = Red, fontSize = 12.sp) }
+                if (wearableState.connectedBrand != null && wearableState.hasPermission) {
                     ConnectedWearableCard(
                         wearableState = wearableState,
                         onDisconnect = { wearableViewModel.disconnect() },
                     )
+                    TextButton(onClick = { wearableViewModel.refreshData() }, enabled = !wearableState.isLoading) {
+                        Text(if (wearableState.isLoading) "Refreshing…" else "Refresh Health Connect")
+                    }
                 } else {
                     DisconnectedWearableCard(onConnectClick = { showWearableSheet = true })
                 }
@@ -495,6 +510,10 @@ fun ProfileScreen(
                 }
             }
 
+            TextButton(onClick = { showCrisisResources = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Crisis and emergency support")
+            }
+
             // ── Save Button ──────────────────────────────────────────────
             Button(
                 onClick = {
@@ -529,9 +548,14 @@ fun ProfileScreen(
         WearableBrandSheet(
             onDismiss = { showWearableSheet = false },
             onBrandSelected = { brand ->
-                wearableViewModel.connectBrand(brand)
-                authViewModel.connectWearable(brand.id)
                 showWearableSheet = false
+                pendingWearable = brand
+                try {
+                    healthPermissions.launch(com.vimalchaudhary07.neurogenai.wearable.WearableRepository.READ_PERMISSIONS)
+                } catch (_: Exception) {
+                    wearableViewModel.connectBrand(brand)
+                    pendingWearable = null
+                }
             },
         )
     }
@@ -563,7 +587,7 @@ private fun ConnectedWearableCard(
                             fontWeight = FontWeight.SemiBold,
                             color = Teal,
                         )
-                        Text("Connected via Health Connect", fontSize = 12.sp, color = NeutralGray)
+                        Text("Health Connect access granted (selected brand, not direct pairing)", fontSize = 12.sp, color = NeutralGray)
                     }
                 }
                 TextButton(onClick = onDisconnect) {
@@ -573,9 +597,9 @@ private fun ConnectedWearableCard(
 
             // Live metrics row
             val hasMetrics = wearableState.heartRateBpm != null ||
-                wearableState.stepCount > 0 ||
+                wearableState.stepCount != null ||
                 wearableState.spO2Percent != null ||
-                wearableState.sleepHours != null
+                wearableState.sleepHours != null || wearableState.hrvRmssd != null
             if (hasMetrics) {
                 Spacer(Modifier.height(10.dp))
                 HorizontalDivider(color = Teal.copy(alpha = 0.2f))
@@ -585,11 +609,13 @@ private fun ConnectedWearableCard(
                     horizontalArrangement = Arrangement.SpaceAround,
                 ) {
                     wearableState.heartRateBpm?.let { WearableMetric("❤️", "$it bpm", "Heart Rate") }
-                    if (wearableState.stepCount > 0) WearableMetric("👟", "${wearableState.stepCount}", "Steps Today")
+                    wearableState.stepCount?.let { WearableMetric("👟", "$it", "Steps Today") }
                     wearableState.spO2Percent?.let { WearableMetric("🩺", "${it.toInt()}%", "SpO₂") }
                     wearableState.sleepHours?.let { WearableMetric("😴", "%.1fh".format(it), "Sleep") }
                 }
             }
+            wearableState.hrvRmssd?.let { Text("Latest HRV: %.1f ms".format(it), fontSize = 12.sp) }
+            if (!hasMetrics) Text("No recent authorized records are available.", fontSize = 12.sp)
         }
     }
 }
@@ -609,7 +635,7 @@ private fun DisconnectedWearableCard(onConnectClick: () -> Unit) {
             Icon(Icons.Rounded.WatchOff, null, tint = NeutralGray, modifier = Modifier.size(32.dp))
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Connect a wearable to track your heart rate, steps, sleep and stress during sessions.",
+                text = "Authorize Health Connect to read heart rate, HRV, steps, sleep and oxygen saturation from supported apps.",
                 fontSize = 13.sp,
                 color = NeutralGray,
                 textAlign = TextAlign.Center,

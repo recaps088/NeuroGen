@@ -40,45 +40,22 @@ class ModelSetupViewModel @Inject constructor(
     private val downloadJobs = mutableMapOf<String, Job>()
 
     init {
-        // Load device profile + already-downloaded model list on startup
-        viewModelScope.launch { loadDeviceProfileInternal() }
-
-        // Mirror the download manager's state map into our UI state
+        viewModelScope.launch {
+            loadDeviceProfileInternal()
+            _uiState.value.activeModelId?.let { setActiveModel(it) }
+        }
         viewModelScope.launch {
             modelDownloadManager.downloadStates.collect { statesMap ->
+                val downloaded = withContext(Dispatchers.IO) {
+                    MODEL_CATALOGUE.filter { modelDownloadManager.isModelDownloaded(it) }.map { it.id }.toSet()
+                }
                 _uiState.update { current ->
-                    // When a model completes, add it to downloadedModelIds
-                    val newlyCompleted = statesMap
-                        .filter { (_, state) -> state is ModelDownloadState.Completed }
-                        .map { (id, _) -> id }
-                        .toSet()
-
                     current.copy(
                         downloadStates = statesMap,
-                        downloadedModelIds = current.downloadedModelIds + newlyCompleted,
-                        // If newly completed, set as active if none active
-                        activeModelId = if (newlyCompleted.isNotEmpty() && current.activeModelId == null)
-                            newlyCompleted.first()
-                        else
-                            current.activeModelId,
+                        downloadedModelIds = downloaded,
+                        modelSelections = current.modelSelections.map { it.copy(isDownloaded = it.id in downloaded) },
                         totalStorageUsedMb = modelDownloadManager.totalStorageUsedMb(),
                     )
-                }
-
-                // When download completes, persist active model + init engine
-                statesMap.forEach { (modelId, state) ->
-                    if (state is ModelDownloadState.Completed) {
-                        Log.d(TAG, "MODEL_DEBUG: downloadCompleted | modelId=$modelId")
-                        viewModelScope.launch(Dispatchers.IO) {
-                            try {
-                                llmEngine.initialize(modelId)
-                                userProfileRepository.setActiveModel(modelId)
-                                Log.d(TAG, "MODEL_DEBUG: activeModel=$modelId")
-                            } catch (e: Exception) {
-                                Log.e(TAG, "MODEL_DEBUG: Failed to init LLM engine for $modelId: ${e.message}")
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -112,7 +89,7 @@ class ModelSetupViewModel @Inject constructor(
                 deviceProfile = deviceProfile,
                 modelSelections = selections,
                 selectedModelId = selections.firstOrNull { it.isRecommended }?.id,
-                activeModelId = activeModelId,
+                activeModelId = current.activeModelId ?: activeModelId?.takeIf { it in downloadedIds },
                 downloadedModelIds = downloadedIds,
                 isLoading = false,
                 totalStorageUsedMb = modelDownloadManager.totalStorageUsedMb(),
@@ -161,6 +138,7 @@ class ModelSetupViewModel @Inject constructor(
         downloadJobs[targetId] = viewModelScope.launch {
             try {
                 modelDownloadManager.downloadModel(model)
+                if (modelDownloadManager.isModelDownloaded(model) && _uiState.value.activeModelId == null) setActiveModel(targetId)
             } catch (e: CancellationException) {
                 // Swallow — download manager already set state to Cancelled
                 Log.d(TAG, "MODEL_DEBUG: downloadCancelled (job cancelled) | modelId=$targetId")
@@ -188,20 +166,55 @@ class ModelSetupViewModel @Inject constructor(
 
     // ── Model management ──────────────────────────────────────────────────────
 
-    override fun setActiveModel(modelId: String) {
-        _uiState.update { it.copy(activeModelId = modelId) }
-        viewModelScope.launch(Dispatchers.IO) {
+    override fun importModel(uri: android.net.Uri, modelId: String?) {
+        val id = modelId ?: _uiState.value.selectedModelId ?: MODEL_CATALOGUE.first().id
+        val model = MODEL_CATALOGUE.firstOrNull { it.id == id } ?: return
+        if (downloadJobs[id]?.isActive == true || _uiState.value.isActivating) return
+        if (modelDownloadManager.isModelDownloaded(model)) {
+            setActiveModel(id)
+            return
+        }
+        downloadJobs[id] = viewModelScope.launch {
             try {
-                userProfileRepository.setActiveModel(modelId)
+                modelDownloadManager.importModel(model, uri)
+                if (modelDownloadManager.isModelDownloaded(model)) setActiveModel(id)
+            } finally {
+                downloadJobs.remove(id)
+            }
+        }
+    }
+
+    override fun setActiveModel(modelId: String) {
+        if (_uiState.value.isActivating) return
+        if (!modelDownloadManager.isModelDownloaded(modelId)) {
+            _uiState.update { it.copy(activationError = "Import the supported model first.") }
+            return
+        }
+        _uiState.update { it.copy(isActivating = true, activationError = null) }
+        viewModelScope.launch {
+            try {
                 llmEngine.initialize(modelId)
-                Log.d(TAG, "MODEL_DEBUG: activeModel=$modelId")
+                userProfileRepository.setActiveModel(modelId)
+                _uiState.update { it.copy(activeModelId = modelId, isModelReady = true) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Log.e(TAG, "MODEL_DEBUG: Failed to set active model $modelId: ${e.message}")
+                _uiState.update {
+                    it.copy(activeModelId = null, isModelReady = false,
+                        activationError = "Unable to activate model. Verify the .task file and available device memory.")
+                }
+            } finally {
+                _uiState.update { it.copy(isActivating = false) }
             }
         }
     }
 
     override fun deleteModel(modelId: String) {
+        if (_uiState.value.isActivating) return
+        if (_uiState.value.activeModelId == modelId) {
+            llmEngine.cancel()
+            viewModelScope.launch { userProfileRepository.setActiveModel("") }
+        }
         // Cancel any active download first
         cancelDownload(modelId)
         modelDownloadManager.deleteModel(modelId)
@@ -209,6 +222,7 @@ class ModelSetupViewModel @Inject constructor(
             current.copy(
                 downloadedModelIds = current.downloadedModelIds - modelId,
                 activeModelId = current.activeModelId.takeUnless { it == modelId },
+                isModelReady = current.isModelReady && current.activeModelId != modelId,
                 modelSelections = current.modelSelections.map { selection ->
                     if (selection.id == modelId) selection.copy(isDownloaded = false) else selection
                 },
@@ -219,6 +233,9 @@ class ModelSetupViewModel @Inject constructor(
     }
 
     override fun deleteAllModels() {
+        if (_uiState.value.isActivating) return
+        llmEngine.cancel()
+        viewModelScope.launch { userProfileRepository.setActiveModel("") }
         // Cancel all active downloads
         downloadJobs.keys.toList().forEach { cancelDownload(it) }
         modelDownloadManager.deleteAllModels()
@@ -226,6 +243,7 @@ class ModelSetupViewModel @Inject constructor(
             current.copy(
                 downloadedModelIds = emptySet(),
                 activeModelId = null,
+                isModelReady = false,
                 downloadStates = emptyMap(),
                 modelSelections = current.modelSelections.map { it.copy(isDownloaded = false) },
                 totalStorageUsedMb = 0L,

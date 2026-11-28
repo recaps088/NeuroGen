@@ -64,15 +64,44 @@ fun JournalEntryScreen(
     var moodScore by remember { mutableStateOf(7f) }
     var useMoodScore by remember { mutableStateOf(false) }
 
-    // Sync input when voice STT transcribes in real-time
-    LaunchedEffect(voiceState.partialTranscript) {
-        if (voiceState.isListening && voiceState.partialTranscript.isNotEmpty()) {
-            // Append or replace the draft content with the transcript
-            val currentText = uiState.draftContent
-            if (!currentText.contains(voiceState.partialTranscript)) {
-                viewModel.updateDraftContent(currentText + " " + voiceState.partialTranscript)
-            }
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) chatViewModel.startVoiceInput()
+        else Toast.makeText(context, "Microphone permission is required.", Toast.LENGTH_SHORT).show()
+    }
+    // Commit only the final transcript; partial updates are not separate journal text.
+    LaunchedEffect(voiceState.isFinal, voiceState.partialTranscript) {
+        if (isNew && voiceState.isFinal && voiceState.partialTranscript.isNotBlank()) {
+            val current = uiState.draftContent
+            viewModel.updateDraftContent(listOf(current, voiceState.partialTranscript)
+                .filter { it.isNotBlank() }.joinToString(" "))
         }
+    }
+    LaunchedEffect(uiState.savedEntryId) {
+        if (isNew && uiState.savedEntryId != null) {
+            Toast.makeText(context, "Journal entry saved offline.", Toast.LENGTH_SHORT).show()
+            onSave()
+        }
+    }
+    LaunchedEffect(uiState.deletedEntryId) {
+        if (uiState.deletedEntryId == entryId) onBack()
+    }
+    LaunchedEffect(uiState.errorMessage, voiceState.errorMessage) {
+        (uiState.errorMessage ?: voiceState.errorMessage)?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+        }
+    }
+    var confirmDelete by remember { mutableStateOf(false) }
+    if (confirmDelete) {
+        AlertDialog(onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete this journal entry?") },
+            text = { Text("This cannot be undone.") },
+            confirmButton = { TextButton(onClick = {
+                confirmDelete = false
+                viewModel.deleteEntry(entryId)
+            }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
     }
 
     val sliderColor = when (moodScore.toInt()) {
@@ -122,10 +151,8 @@ fun JournalEntryScreen(
                                     content = uiState.draftContent,
                                     moodScore = if (useMoodScore) moodScore.toInt() else null
                                 )
-                                Toast.makeText(context, "Journal entry saved offline!", Toast.LENGTH_SHORT).show()
-                                onSave()
                             },
-                            enabled = uiState.draftContent.isNotBlank()
+                            enabled = uiState.draftContent.isNotBlank() && !uiState.isSaving && !voiceState.isListening
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Check,
@@ -134,11 +161,7 @@ fun JournalEntryScreen(
                             )
                         }
                     } else {
-                        IconButton(onClick = {
-                            viewModel.deleteEntry(entryId)
-                            Toast.makeText(context, "Journal entry deleted.", Toast.LENGTH_SHORT).show()
-                            onBack()
-                        }) {
+                        IconButton(onClick = { confirmDelete = true }, enabled = !uiState.isSaving) {
                             Icon(
                                 imageVector = Icons.Rounded.Delete,
                                 contentDescription = "Delete",
@@ -247,7 +270,12 @@ fun JournalEntryScreen(
                                     }
                                 } else {
                                     FloatingActionButton(
-                                        onClick = { chatViewModel.startVoiceInput() },
+                                        onClick = {
+                                            if (androidx.core.content.ContextCompat.checkSelfPermission(context,
+                                                android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                                chatViewModel.startVoiceInput()
+                                            } else permissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                                        },
                                         shape = CircleShape,
                                         containerColor = MaterialTheme.colorScheme.primary,
                                         contentColor = Color.White,

@@ -43,6 +43,7 @@ fun SecurityScreen(
     viewModel: IAuthViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onBackup: () -> Unit = {},
 ) {
     val uiState by viewModel.authUiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -94,6 +95,9 @@ fun SecurityScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            OutlinedButton(onClick = onBackup, modifier = Modifier.fillMaxWidth()) {
+                Text("Encrypted backup and restore")
+            }
             // Description card
             Card(
                 colors = CardDefaults.cardColors(

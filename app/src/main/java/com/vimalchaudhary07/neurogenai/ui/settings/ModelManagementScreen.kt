@@ -46,6 +46,18 @@ fun ModelManagementScreen(
     onBack: () -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val modelFilePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let { viewModel.importModel(it) } }
+    val openModelPage = {
+        try {
+            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://huggingface.co/litert-community/Gemma3-1B-IT/tree/main")))
+        } catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, "Open huggingface.co in a browser to download the model.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     var showClearAllDialog by remember { mutableStateOf(false) }
     var deleteTargetId by remember { mutableStateOf<String?>(null) }
 
@@ -88,6 +100,20 @@ fun ModelManagementScreen(
                     downloadedCount = uiState.downloadedModelIds.size,
                     totalCount = MODEL_CATALOGUE.size,
                 )
+            }
+
+            item {
+                Text("Download the official Q4 block128 ekv4096 .task package after accepting its licence, then import it.")
+                OutlinedButton(
+                    onClick = { modelFilePicker.launch(arrayOf("*/*")) },
+                    enabled = !uiState.isAnyDownloadActive && !uiState.isActivating,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Import downloaded .task model") }
+                if (uiState.isActivating) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text("Initializing model…")
+                }
+                uiState.activationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
 
             // ── Active model banner ───────────────────────────────────────
@@ -156,7 +182,7 @@ fun ModelManagementScreen(
                     isDownloaded = isDownloaded,
                     isActive = isActive,
                     downloadState = downloadState,
-                    onDownload = { viewModel.startDownload(model.id) },
+                    onDownload = { openModelPage() },
                     onCancel = { viewModel.cancelDownload(model.id) },
                     onDelete = { deleteTargetId = model.id },
                     onSetActive = { viewModel.setActiveModel(model.id) },

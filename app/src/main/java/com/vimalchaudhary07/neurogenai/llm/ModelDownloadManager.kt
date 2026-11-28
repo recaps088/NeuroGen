@@ -234,6 +234,50 @@ class ModelDownloadManager @Inject constructor(
         }
     }
 
+    /** Import a user-authorized local model; never send the URI or file over the network. */
+    suspend fun importModel(model: LlmModel, uri: android.net.Uri) = withContext(Dispatchers.IO) {
+        val dest = modelFile(model)
+        val temp = File(dest.path + ".part")
+        dest.parentFile?.mkdirs()
+        try {
+            setDownloadState(model.id, ModelDownloadState.Downloading(0, 0f, model.diskSizeMb.toFloat()))
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IOException("Unable to read the selected file.")
+            input.use { source ->
+                temp.outputStream().use { output ->
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    var total = 0L
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        total += count
+                        if (total > 2L * 1024 * 1024 * 1024) throw IOException("Unexpected model size.")
+                        setDownloadState(model.id, ModelDownloadState.Downloading(
+                            ((total * 100) / (model.diskSizeMb * BYTES_PER_MB)).toInt().coerceIn(0, 99),
+                            total / BYTES_PER_MB.toFloat(), model.diskSizeMb.toFloat()))
+                    }
+                }
+            }
+            setDownloadState(model.id, ModelDownloadState.Verifying)
+            check(temp.length() in 500_000_000L..900_000_000L) { "Unexpected model file size. Select the specified Gemma 3 1B .task file." }
+            // A .task is a ZIP bundle; reject unrelated or damaged input before passing to the runtime.
+            java.util.zip.ZipFile(temp).use { archive ->
+                check(archive.entries().hasMoreElements()) { "Empty model bundle." }
+            }
+            check(temp.renameTo(dest)) { "Could not install the model file." }
+            setDownloadState(model.id, ModelDownloadState.Completed)
+        } catch (e: CancellationException) {
+            setDownloadState(model.id, ModelDownloadState.Cancelled)
+            throw e
+        } catch (e: Exception) {
+            setDownloadState(model.id, ModelDownloadState.Failed(e.message ?: "Model import failed."))
+        } finally {
+            temp.delete()
+        }
+    }
+
     // ── Cancel ────────────────────────────────────────────────────────────────
 
     /**
@@ -247,8 +291,12 @@ class ModelDownloadManager @Inject constructor(
         synchronized(activeCalls) { activeCalls.remove(modelId) }?.cancel()
         setDownloadState(modelId, ModelDownloadState.Cancelled)
         // Also clean up partial file synchronously
-        val partFile = File(context.filesDir, "models/${modelId}.part")
-        if (partFile.exists()) partFile.delete()
+        val model = MODEL_CATALOGUE.firstOrNull { it.id == modelId }
+        val partFile = model?.let { File(modelFile(it).path + ".part") }
+        // The active coroutine owns its temp file and deletes it in cleanup.
+        if (partFile != null && !synchronized(activeCalls) { activeCalls.containsKey(modelId) }) {
+            // Do not remove it here while an import may still hold the file open.
+        }
     }
 
     // ── Query ─────────────────────────────────────────────────────────────────
@@ -257,7 +305,7 @@ class ModelDownloadManager @Inject constructor(
 
     fun isModelDownloaded(modelId: String): Boolean {
         val model = MODEL_CATALOGUE.firstOrNull { m -> m.id == modelId }
-            ?: return File(context.filesDir, "models/$modelId.gguf").exists()
+            ?: return false
         return modelFile(model).exists()
     }
 
