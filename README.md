@@ -4,7 +4,7 @@ NeuroGen is a Kotlin/Jetpack Compose application for journaling, mood tracking a
 
 ## Development status
 
-The `development/foundation` branch contains security, model setup, speech, health permissions, backup and chat lifecycle improvements. It is **not release-ready**. Standalone JVM security checks pass; Android compilation, instrumentation tests and physical-device validation remain release gates. See [pull request #1](https://github.com/recaps088/NeuroGen/pull/1).
+Foundation changes from [pull request #1](https://github.com/recaps088/NeuroGen/pull/1) and subsequent feature work are integrated into `main`. The app is **not release-ready**. GitHub Actions now builds and tests every main push. Android compilation, instrumentation and physical-device validation remain release gates until confirmed.
 
 ## Build
 
@@ -13,11 +13,11 @@ Install Android Studio with the SDK and JDK required by the checked-in Gradle co
 ```bash
 git clone https://github.com/recaps088/NeuroGen.git
 cd NeuroGen
-git checkout development/foundation
+git checkout main
 ./gradlew assembleDebug testDebugUnitTest lintDebug
 ```
 
-On Windows use `gradlew.bat`. A successful debug build normally writes an APK to `app/build/outputs/apk/debug/`. This branch has not yet produced a verified APK.
+On Windows use `gradlew.bat`. A successful debug build normally writes an APK to `app/build/outputs/apk/debug/`. See [GitHub Actions](https://github.com/recaps088/NeuroGen/actions) for the build result and the `neurogen-debug-apk` artifact from successful runs.
 
 ## Local model setup
 
@@ -38,12 +38,20 @@ The model is not bundled. Initial acquisition needs internet access; inference i
 - Health Connect reads authorized records; missing measurements are not invented. Permission can be revoked.
 - Crisis support includes a resource dialog and limited phrase detection. Detection is not comprehensive and does not replace professional assessment.
 
+## Wellness and AI features
+
+- Offline self-paced exercise guides, a one-minute gentle breathing timer, grounding and CBT-inspired written reflection. Users may explicitly save an exercise record to the encrypted journal.
+- Exercise recommendations use the latest recorded mood when available. Mood entries await a successful write before navigating away; six-week calendar grids and streaks use recorded dates.
+- Tone and support style affect the prompt. Optional settings allow up to three recent completed conversation recaps and the latest mood check-in in future local prompts. Both additional context settings default to off; journal content and wearable measurements are not added by these settings.
+- Optional daily reminders use Android WorkManager and generic notification text. The scheduled time is approximate and may shift with device scheduling or time-zone changes.
+- With a PIN configured, reopening after one minute in the background requires unlock. Private app screens are not composed while locked, screenshots are blocked, and speech recording/playback stop when the app leaves the foreground.
+
 ## Release gates
 
-- Enable GitHub Actions for this fork and pass Gradle build, lint and unit tests.
+- Pass the main-branch GitHub Actions Gradle build, lint and unit tests; verify the resulting APK.
 - Test first launch, PIN migration, lock and reauthentication, database failure handling, model import and inference on a physical device.
 - Verify speech offline, Health Connect authorization/revocation, chat persistence, journal writes and authenticated backup/restore across app reinstall.
-- Finish model checksum verification, native generation cancellation, remaining privacy hardening, exercises, reminders and personalization.
+- Finish model checksum verification, native generation cancellation, remaining authentication hardening, dedicated exercise history, and any additional opt-in AI features.
 - Complete security and safety testing before production distribution; configure signing outside source control.
 
 No production APK or claim of clinical effectiveness is made.

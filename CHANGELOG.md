@@ -10,6 +10,17 @@ Both agents update this file on every push to develop.
 
 ## [Unreleased]
 
+### Development - 2026-11-28 (feature development on main)
+- Merge foundation PR #1 into main; enable CI for main pushes and manual dispatch, with debug APK artifacts.
+- Replace obsolete Android SDK setup action with runner SDK installation; first corrected CI run reached Gradle compilation.
+- Add offline exercise guides, gentle breathing timer, optional private CBT/exercise journal records, and working chat breathing break.
+- Save mood before navigation, use UUIDs, observe full history for streaks, and support six-week calendar grids.
+- Apply saved tone/support style to AI prompts; opt-in recaps and latest mood context, with bounded conversation history.
+- Add optional daily local reminders and notification permission handling.
+- Gate private navigation on authentication, lock after one minute in background, block screenshots and stop speech when backgrounded.
+- Android build and device verification still required. No production APK is claimed.
+
+
 ### Development - 2026-11-28 (foundation, unverified Android build)
 - Preserve encrypted databases and keys on startup failure; disable automatic cloud backups and verify explicit resets.
 - Restrict model catalogue to MediaPipe-compatible packages, support manual import and surface activation failure.
