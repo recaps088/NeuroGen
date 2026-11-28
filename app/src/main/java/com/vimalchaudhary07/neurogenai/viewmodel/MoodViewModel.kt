@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class MoodViewModel @Inject constructor(
     private val moodRepository: MoodRepository,
+    private val insightGenerator: com.vimalchaudhary07.neurogenai.llm.LocalInsightGenerator,
 ) : ViewModel(), IMoodViewModel {
     private val _uiState = MutableStateFlow(MoodUiState(isLoading = true))
     override val uiState: StateFlow<MoodUiState> = _uiState.asStateFlow()
@@ -52,6 +53,7 @@ class MoodViewModel @Inject constructor(
                         monthlyHeatmap = analytics.monthlyHeatmap,
                         moodStreak = analytics.moodStreak,
                         weeklyInsight = analytics.weeklyInsight,
+                        weeklyReflection = current.weeklyReflection.takeIf { current.weeklyEntries == analytics.weeklyEntries.map { entry -> entry.toUi() } },
                         isLoading = false,
                     ) }
                 }
@@ -81,6 +83,31 @@ class MoodViewModel @Inject constructor(
                         it.copy(errorMessage = throwable.message ?: "Unable to delete mood entry.")
                     }
                 }
+        }
+    }
+
+    override fun generateWeeklyReflection() {
+        val snapshot = _uiState.value.weeklyEntries
+        if (snapshot.isEmpty() || _uiState.value.isGeneratingReflection) return
+        _uiState.update { it.copy(isGeneratingReflection = true, reflectionError = null, weeklyReflection = null) }
+        viewModelScope.launch {
+            try {
+                val daily = snapshot.groupBy {
+                    java.time.Instant.ofEpochMilli(it.timestamp).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                }.toSortedMap().map { (date, entries) ->
+                    val average = String.format(java.util.Locale.ROOT, "%.1f", entries.map { it.score }.average())
+                    val emotions = entries.flatMap { it.emotions }.distinct().take(10).joinToString(", ")
+                    "$date: average self-reported score $average/10 across ${entries.size} check-ins; labels: $emotions"
+                }
+                val reflection = insightGenerator.generate(daily, com.vimalchaudhary07.neurogenai.llm.InsightKind.MOOD)
+                _uiState.update {
+                    if (it.weeklyEntries == snapshot) it.copy(weeklyReflection = reflection)
+                    else it.copy(reflectionError = "Mood records changed. Generate a new reflection.")
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) {
+                _uiState.update { it.copy(reflectionError = "Local reflection unavailable. Check your model or try again later.") }
+            } finally { _uiState.update { it.copy(isGeneratingReflection = false) } }
         }
     }
 

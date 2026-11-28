@@ -35,13 +35,14 @@ class LocalInsightGenerator @Inject constructor(
     }
 }
 
-enum class InsightKind { SESSION, JOURNAL }
+enum class InsightKind { SESSION, JOURNAL, MOOD }
 
 internal object InsightPrompt {
     fun build(records: List<String>, kind: InsightKind): String {
         val task = when (kind) {
             InsightKind.SESSION -> "Summarize only what the user explicitly shared in the recent conversation."
             InsightKind.JOURNAL -> "Reflect back themes explicitly present in the selected journal entry."
+            InsightKind.MOOD -> "Summarize only the recorded daily mood averages and emotion labels. Missing days are not zero scores; do not infer a cause or future trend."
         }
         val input = records.takeLast(12).joinToString("\n") { record ->
             val clean = record.take(1200).map { if (it.isISOControl() || it == '<' || it == '>') ' ' else it }.joinToString("")

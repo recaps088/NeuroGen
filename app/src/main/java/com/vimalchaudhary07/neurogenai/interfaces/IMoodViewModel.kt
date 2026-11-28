@@ -12,4 +12,5 @@ interface IMoodViewModel {
     fun logMood(score: Int, emotions: List<String>, note: String? = null)
     fun deleteMoodEntry(entryId: String) = Unit
     fun clearError() = Unit
+    fun generateWeeklyReflection() = Unit
 }

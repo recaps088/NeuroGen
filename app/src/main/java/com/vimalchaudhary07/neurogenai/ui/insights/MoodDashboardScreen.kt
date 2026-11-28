@@ -316,6 +316,15 @@ fun MoodDashboardScreen(
                                 color = MaterialTheme.colorScheme.onBackground,
                                 lineHeight = 22.sp
                             )
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedButton(onClick = viewModel::generateWeeklyReflection,
+                                enabled = uiState.weeklyEntries.isNotEmpty() && !uiState.isGeneratingReflection,
+                                modifier = Modifier.fillMaxWidth()) {
+                                Text(if (uiState.isGeneratingReflection) "Generating on device…" else "Generate local AI mood reflection")
+                            }
+                            Text("Uses only this week's recorded scores and emotion labels, not private notes. The reflection is not saved.", style = MaterialTheme.typography.bodySmall)
+                            uiState.weeklyReflection?.let { Text(it, modifier = Modifier.padding(top = 8.dp)) }
+                            uiState.reflectionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         }
                     }
                 }

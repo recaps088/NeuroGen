@@ -12,6 +12,9 @@ data class MoodUiState(
     val errorMessage: String? = null,
     val isSaving: Boolean = false,
     val savedMoodId: String? = null,
+    val weeklyReflection: String? = null,
+    val isGeneratingReflection: Boolean = false,
+    val reflectionError: String? = null,
 )
 
 data class MoodEntryUi(
