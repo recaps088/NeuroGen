@@ -57,6 +57,12 @@ class ChatViewModel @Inject constructor(
 
     init {
         observeVoiceState()
+        viewModelScope.launch {
+            textToSpeechEngine.state.collect { state ->
+                _uiState.update { it.copy(isSpeaking = state.isSpeaking,
+                    errorMessage = state.errorMessage ?: it.errorMessage) }
+            }
+        }
         observeSessions()
     }
 
@@ -229,17 +235,17 @@ class ChatViewModel @Inject constructor(
 
     override fun startVoiceInput() {
         speechEngine.startListening()
-        _uiState.update { it.copy(isVoiceListening = true) }
     }
 
     override fun stopVoiceInput() {
         speechEngine.stopListening()
-        _uiState.update { it.copy(isVoiceListening = false, waveformAmplitude = 0f) }
     }
 
     override fun endSession() {
         val sessionId = _uiState.value.activeSessionId
         sessionTimerJob?.cancel()
+        speechEngine.cancelListening()
+        stopSpeaking()
         stopGeneration()
         if (sessionId != null) {
             viewModelScope.launch {
@@ -286,7 +292,6 @@ class ChatViewModel @Inject constructor(
     override fun speakMessage(messageId: String) {
         val message = _uiState.value.messages.firstOrNull { it.id == messageId } ?: return
         textToSpeechEngine.speak(message.content)
-        _uiState.update { it.copy(isSpeaking = true) }
     }
 
     override fun stopSpeaking() {
@@ -428,13 +433,13 @@ class ChatViewModel @Inject constructor(
                         }
                     }
                     is SpeechToTextEngine.SttState.FinalResult -> {
-                        _voiceState.value = VoiceUiState(partialTranscript = state.text)
+                        _voiceState.value = VoiceUiState(partialTranscript = state.text, isFinal = true)
                         _uiState.update {
                             it.copy(isVoiceListening = false, inputText = state.text, waveformAmplitude = 0f)
                         }
                     }
                     is SpeechToTextEngine.SttState.Error -> {
-                        _voiceState.value = VoiceUiState()
+                        _voiceState.value = VoiceUiState(errorMessage = state.message)
                         _uiState.update {
                             it.copy(
                                 isVoiceListening = false,

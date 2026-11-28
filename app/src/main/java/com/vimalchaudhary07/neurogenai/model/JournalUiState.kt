@@ -9,6 +9,8 @@ data class JournalUiState(
     val isSaving: Boolean = false,
     val isSearching: Boolean = false,
     val errorMessage: String? = null,
+    val savedEntryId: String? = null,
+    val deletedEntryId: String? = null,
 )
 
 data class JournalEntryUi(

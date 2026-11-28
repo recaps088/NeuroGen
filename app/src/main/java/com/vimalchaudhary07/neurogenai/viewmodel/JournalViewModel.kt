@@ -56,19 +56,21 @@ class JournalViewModel @Inject constructor(
     }
 
     override fun saveEntry(content: String, moodScore: Int?) {
+        if (_uiState.value.isSaving) return
         val cleanContent = content.trim()
         if (cleanContent.isBlank()) {
             _uiState.update { it.copy(errorMessage = "Journal entry cannot be empty.") }
             return
         }
 
+        _uiState.update { it.copy(isSaving = true, errorMessage = null, savedEntryId = null) }
         viewModelScope.launch {
-            _uiState.update { it.copy(isSaving = true, errorMessage = null) }
             runCatching { journalRepository.saveEntry(cleanContent, moodScore) }
                 .onSuccess { savedEntry ->
                     _uiState.update {
                         it.copy(
                             selectedEntry = savedEntry.toUi(),
+                            savedEntryId = savedEntry.id,
                             draftContent = "",
                             isSaving = false,
                         )
@@ -137,11 +139,14 @@ class JournalViewModel @Inject constructor(
     }
 
     override fun deleteEntry(entryId: String) {
+        if (_uiState.value.isSaving) return
+        _uiState.update { it.copy(isSaving = true, errorMessage = null, deletedEntryId = null) }
         viewModelScope.launch {
             runCatching { journalRepository.deleteEntry(entryId) }
+                .onSuccess { _uiState.update { it.copy(isSaving = false, deletedEntryId = entryId) } }
                 .onFailure { throwable ->
                     _uiState.update {
-                        it.copy(errorMessage = throwable.message ?: "Unable to delete journal entry.")
+                        it.copy(isSaving = false, errorMessage = throwable.message ?: "Unable to delete journal entry.")
                     }
                 }
         }
