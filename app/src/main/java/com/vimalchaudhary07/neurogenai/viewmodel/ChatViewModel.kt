@@ -137,7 +137,8 @@ class ChatViewModel @Inject constructor(
         }
         if (content.isEmpty() || generationJob?.isActive == true || _uiState.value.activeSessionId == null || _uiState.value.isFinalizingSession) return
         generationJob = viewModelScope.launch {
-            val sessionId = ensureSessionId()
+            val sessionId = _uiState.value.activeSessionId ?: return@launch
+            try {
 
             if (CrisisDetector.detect(content)) {
                 insertMessage(sessionId, ROLE_USER, content)
@@ -224,34 +225,28 @@ class ChatViewModel @Inject constructor(
             }
 
             val prompt = buildPrompt(sessionId)
-            var fullResponse = ""
-            chatRepository.generateResponse(prompt)
-                .catch { throwable ->
-                    _uiState.update {
-                        it.copy(
-                            isGenerating = false,
-                            isStreaming = false,
-                            streamingText = "",
-                            error = throwable.message ?: "Unable to generate response.",
-                            errorMessage = throwable.message ?: "Unable to generate response.",
-                        )
-                    }
-                }
-                .collect { token ->
-                    fullResponse += token
-                    _uiState.update { it.copy(streamingText = fullResponse) }
-                }
-
-            if (fullResponse.isNotBlank()) {
-                insertMessage(sessionId, ROLE_ASSISTANT, fullResponse)
+            val fullResponse = StringBuilder()
+            chatRepository.generateResponse(prompt).collect { token ->
+                fullResponse.append(token)
+                _uiState.update { it.copy(streamingText = fullResponse.toString()) }
             }
-            _uiState.update { it.copy(isGenerating = false, isStreaming = false, streamingText = "") }
+            if (fullResponse.isNotBlank()) {
+                insertMessage(sessionId, ROLE_ASSISTANT, fullResponse.toString())
+            } else {
+                _uiState.update { it.copy(errorMessage = "The local model returned no response. Try again.") }
+            }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.update { it.copy(errorMessage = "Unable to complete the response. If the model is busy, try again shortly.") }
+            } finally {
+                _uiState.update { it.copy(isGenerating = false, isStreaming = false, streamingText = "") }
+            }
         }
     }
 
     override fun stopGeneration() {
         generationJob?.cancel()
-        if (_uiState.value.isGenerating) chatRepository.cancelGeneration()
         _uiState.update { it.copy(isGenerating = false, isStreaming = false, streamingText = "") }
     }
 

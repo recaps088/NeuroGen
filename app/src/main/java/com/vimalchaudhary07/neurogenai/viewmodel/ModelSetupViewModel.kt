@@ -211,8 +211,11 @@ class ModelSetupViewModel @Inject constructor(
 
     override fun deleteModel(modelId: String) {
         if (_uiState.value.isActivating) return
+        if (!llmEngine.cancel()) {
+            _uiState.update { it.copy(activationError = "The local AI is busy. Wait for the current response before removing models.") }
+            return
+        }
         if (_uiState.value.activeModelId == modelId) {
-            llmEngine.cancel()
             viewModelScope.launch { userProfileRepository.setActiveModel("") }
         }
         // Cancel any active download first
@@ -234,7 +237,10 @@ class ModelSetupViewModel @Inject constructor(
 
     override fun deleteAllModels() {
         if (_uiState.value.isActivating) return
-        llmEngine.cancel()
+        if (!llmEngine.cancel()) {
+            _uiState.update { it.copy(activationError = "The local AI is busy. Wait for the current response before removing models.") }
+            return
+        }
         viewModelScope.launch { userProfileRepository.setActiveModel("") }
         // Cancel all active downloads
         downloadJobs.keys.toList().forEach { cancelDownload(it) }
