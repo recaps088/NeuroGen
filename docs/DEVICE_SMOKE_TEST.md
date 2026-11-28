@@ -27,3 +27,11 @@ Use a disposable test profile and non-sensitive sample records. Do not enter rea
 | Reminders | Permission required and notification contains no private content |
 
 Record device model, Android version, APK commit, result and logcat excerpts with private content removed. A green CI run alone does not certify these tests or AI safety.
+
+## Factory reset acceptance tests (use disposable test data)
+
+- Seed a profile, PIN, chat including trashed sessions, saved quote, mood, journal, exercise record, reminder and imported model. Export a backup to Documents if needed.
+- Attempt reset with the wrong app PIN, cancelled device credential, wrong confirmation, and no device screen lock. Verify nothing is removed.
+- Trigger recovery with a test-only inaccessible database and confirm the same authentication requirements apply.
+- Enter DELETE, the correct app PIN and device credential. Verify app closes, relaunch shows fresh onboarding, old records/model/settings are absent and old app keys are no longer usable. Check exported backup and Health Connect source records remain.
+- Repeat with no app PIN configured; device credential remains required. Rotate the device or background during authorization; an interrupted authorization must not delete data.

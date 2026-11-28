@@ -61,3 +61,7 @@ Journal entries can be edited, including the optional mood score. Editing replac
 - Complete security and safety testing before production distribution; configure signing outside source control.
 
 A debug APK is available from the successful workflow above. No production APK or claim of clinical effectiveness is made.
+
+## Authenticated factory reset
+
+Open Profile → Security & Storage → Danger zone → Erase all data (factory reset). Type DELETE, enter the current NeuroGen PIN if configured, and complete Android's device credential prompt. A secure device screen lock is mandatory. Existing PIN retry limits apply. Cancelled or failed authentication blocks the reset. The recovery screen uses the same authenticated path, even if SQLCipher cannot open its database. Android's package-data clearing operation removes app-owned local data and closes the process; reopen to start onboarding. Downloaded models and app settings are removed too. Exported backups outside app storage and original Health Connect records are not removed. This is not a guarantee of forensic overwrite on flash storage. Device testing is required before relying on the feature.
