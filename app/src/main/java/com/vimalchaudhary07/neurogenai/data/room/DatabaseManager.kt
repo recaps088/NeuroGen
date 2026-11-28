@@ -113,25 +113,22 @@ class DatabaseManager @Inject constructor(
     }
 
     suspend fun resetDatabase() = withContext(Dispatchers.IO) {
-        Log.d("DB_DEBUG", "DB_DEBUG: dbResetPerformed triggered by user/recovery")
-        closeDatabaseSafely()
-        
-        val dbFile = context.getDatabasePath("neurogenai.db")
+        _state.value = DatabaseState.Loading
         try {
-            if (dbFile.exists()) dbFile.delete()
-            File(dbFile.path + "-wal").takeIf { it.exists() }?.delete()
-            File(dbFile.path + "-shm").takeIf { it.exists() }?.delete()
-            val preferences = context.getSharedPreferences("neurogen_secure_storage", Context.MODE_PRIVATE)
-            preferences.edit().remove("encrypted_database_key").apply()
-            Log.d("DB_DEBUG", "DB_DEBUG: Database files deleted and keys reset.")
+            databaseHolder.forceCloseAndReset()
+            val dbFile = context.getDatabasePath("neurogenai.db")
+            context.deleteDatabase("neurogenai.db")
+            check(listOf("", "-wal", "-shm", "-journal").none { suffix ->
+                File(dbFile.path + suffix).exists()
+            }) { "Database deletion did not complete." }
+            keyManager.clearAfterDatabaseDeleted()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.e("DB_DEBUG", "DB_DEBUG: Failed to reset database: ${e.message}")
+            handleInitializationError(DatabaseErrorType.UNKNOWN, "Explicit database reset failed.")
+            return@withContext
         }
-        
-        // Reset state to allow clean re-initialization
         _state.value = DatabaseState.Uninitialized
-        
-        // Re-initialize a clean database
         initialize()
     }
 

@@ -89,12 +89,14 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isStateLoaded = false) // Trigger overlay loader
             val success = startupCoordinator.resetDatabase()
-            _uiState.value = _uiState.value.copy(
-                isSetupComplete = false,
-                hasPinSet = false,
-                biometricEnabled = false,
-                isStateLoaded = true,
-            )
+            if (success) {
+                _uiState.value = _uiState.value.copy(
+                    isSetupComplete = false,
+                    hasPinSet = false,
+                    biometricEnabled = false,
+                    isStateLoaded = true,
+                )
+            }
             withContext(Dispatchers.Main) {
                 if (success) {
                     android.widget.Toast.makeText(context, "Database reset completed successfully.", android.widget.Toast.LENGTH_SHORT).show()

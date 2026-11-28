@@ -104,17 +104,23 @@ class AppInitializationManager @Inject constructor(
 
     suspend fun resetDatabase(): Boolean = withContext(Dispatchers.IO) {
         startupMutex.withLock {
-            Log.d("RECOVERY_DEBUG", "RECOVERY_DEBUG: Manual DB reset started")
-            databaseManager.resetDatabase()
+            _state.value = StartupState.RecoveringDatabase
             try {
+                databaseManager.resetDatabase()
+                if (databaseManager.state.value !is DatabaseState.Success) {
+                    _state.value = StartupState.Error("Database reset failed. Please retry.")
+                    return@withLock false
+                }
                 authRepository.removeAllAuth()
                 authRepository.setOnboardingComplete(false)
+                executeStartup()
+                _state.value is StartupState.Ready
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Log.e("RECOVERY_DEBUG", "Failed to reset auth prefs: ${e.message}")
+                _state.value = StartupState.Error("Database reset failed. Please retry.")
+                false
             }
-            Log.d("RECOVERY_DEBUG", "RECOVERY_DEBUG: Manual DB reset complete")
-            executeStartup()
-            true
         }
     }
 

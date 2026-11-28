@@ -41,6 +41,20 @@ class DatabaseKeyManager @Inject constructor(
         }
     }
 
+    /** Called only after an explicitly authorized and successful database deletion. */
+    @Synchronized
+    fun clearAfterDatabaseDeleted() {
+        val dbFile = context.getDatabasePath("neurogenai.db")
+        check(listOf("", "-wal", "-shm", "-journal").none { suffix ->
+            java.io.File(dbFile.path + suffix).exists()
+        }) { "Refusing to clear the encryption key while database files exist." }
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
+        check(preferences.edit().remove(KEY_ENCRYPTED_DATABASE_KEY).commit()) {
+            "Unable to remove the stored database key."
+        }
+    }
+
     private fun encrypt(plainBytes: ByteArray): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateWrappingKey())
