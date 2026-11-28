@@ -5,6 +5,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.security.MessageDigest
@@ -29,6 +31,8 @@ class SecurePreferencesManager @Inject constructor(
     // ── Keys ─────────────────────────────────────────────────────────────────
 
     private val PIN_HASH_KEY        = stringPreferencesKey("auth_pin_hash")
+    private val PIN_FAILURES = intPreferencesKey("auth_pin_failures")
+    private val PIN_RETRY_AT = longPreferencesKey("auth_pin_retry_at")
     private val BIOMETRIC_ENABLED   = booleanPreferencesKey("auth_biometric_enabled")
     private val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
 
@@ -58,24 +62,40 @@ class SecurePreferencesManager @Inject constructor(
 
     /** Validates the entered PIN against the stored hash. Returns false if no PIN set. */
     suspend fun validatePin(enteredPin: String): Boolean {
-        val stored = dataStore.data.map { it[PIN_HASH_KEY] }.first()
-        if (stored == null) {
-            Log.w(TAG, "validatePin called but no PIN stored")
-            return false
+        var valid = false
+        dataStore.edit { prefs ->
+            val stored = prefs[PIN_HASH_KEY] ?: return@edit
+            val now = System.currentTimeMillis()
+            if (now < (prefs[PIN_RETRY_AT] ?: 0L)) return@edit
+            valid = PinHasher.verify(enteredPin, stored)
+            if (valid) {
+                if (PinHasher.isLegacy(stored)) prefs[PIN_HASH_KEY] = PinHasher.hash(enteredPin)
+                prefs.remove(PIN_FAILURES)
+                prefs.remove(PIN_RETRY_AT)
+            } else {
+                val failures = ((prefs[PIN_FAILURES] ?: 0) + 1).coerceIn(1, 100)
+                prefs[PIN_FAILURES] = failures
+                prefs[PIN_RETRY_AT] = now + PinRetryPolicy.delayMillis(failures)
+            }
         }
-        return stored == enteredPin.sha256()
+        return valid
     }
 
-    /** Saves a new PIN hash. Overwrites any existing PIN. */
     suspend fun savePin(pin: String) {
-        dataStore.edit { it[PIN_HASH_KEY] = pin.sha256() }
-        Log.d(TAG, "PIN saved (hash stored)")
+        val encoded = PinHasher.hash(pin)
+        dataStore.edit {
+            it[PIN_HASH_KEY] = encoded
+            it.remove(PIN_FAILURES)
+            it.remove(PIN_RETRY_AT)
+        }
     }
 
-    /** Deletes the stored PIN hash. hasPinSet() will return false after this. */
     suspend fun clearPin() {
-        dataStore.edit { it.remove(PIN_HASH_KEY) }
-        Log.d(TAG, "PIN cleared")
+        dataStore.edit {
+            it.remove(PIN_HASH_KEY)
+            it.remove(PIN_FAILURES)
+            it.remove(PIN_RETRY_AT)
+        }
     }
 
     // ── Biometric ────────────────────────────────────────────────────────────
@@ -99,6 +119,8 @@ class SecurePreferencesManager @Inject constructor(
     suspend fun clearAll() {
         dataStore.edit {
             it.remove(PIN_HASH_KEY)
+            it.remove(PIN_FAILURES)
+            it.remove(PIN_RETRY_AT)
             it.remove(BIOMETRIC_ENABLED)
         }
         Log.d(TAG, "All auth preferences cleared")

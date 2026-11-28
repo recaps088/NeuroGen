@@ -145,11 +145,18 @@ class AuthViewModel @Inject constructor(
     // ── PIN ───────────────────────────────────────────────────────────────────
 
     override fun submitPin(pin: String) {
+        if (_uiState.value.isAuthenticating) return
+        _uiState.value = _uiState.value.copy(pinError = false, isAuthenticating = true)
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(pinError = false)
-            val valid = withContext(Dispatchers.IO) { authRepository.validatePin(pin) }
-            if (valid) unlock()
-            else _uiState.value = _uiState.value.copy(pinError = true)
+            try {
+                val valid = withContext(Dispatchers.IO) { authRepository.validatePin(pin) }
+                if (valid) unlock()
+                else _uiState.value = _uiState.value.copy(pinError = true, isAuthenticating = false)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.value = _uiState.value.copy(pinError = true, isAuthenticating = false)
+            }
         }
     }
 

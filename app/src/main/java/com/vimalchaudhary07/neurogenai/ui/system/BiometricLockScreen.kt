@@ -219,7 +219,7 @@ private fun PinModeContent(
     ) {
         if (pinError) {
             Text(
-                text = "Incorrect PIN. Try again.",
+                text = "Incorrect PIN or temporarily locked. Try again later.",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = CrisisRed,
