@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 @Singleton
 class MediaPipeLlmEngine @Inject constructor(
     @param:ApplicationContext private val context: Context,
+    private val modelDownloadManager: ModelDownloadManager,
 ) {
     @Volatile private var llmInference: LlmInference? = null
     @Volatile private var loadedModelId: String? = null
@@ -37,6 +38,7 @@ class MediaPipeLlmEngine @Inject constructor(
             ?: throw IllegalArgumentException("Unsupported model.")
         val file = File(context.filesDir, "models/$modelId.${model.fileExtension}")
         require(file.isFile) { "Model file is missing." }
+        modelDownloadManager.verifyInstalledModel(model)
         val modelPath = file.absolutePath
         val options = LlmInference.LlmInferenceOptions.builder()
             .setModelPath(modelPath)

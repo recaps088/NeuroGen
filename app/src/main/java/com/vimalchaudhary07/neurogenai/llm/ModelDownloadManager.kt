@@ -106,7 +106,7 @@ class ModelDownloadManager @Inject constructor(
         synchronized(activeCalls) { activeCalls[modelId] = call }
 
         try {
-            val response = call.execute()
+            call.execute().use { response ->
             val httpCode = response.code
 
             Log.d(TAG, "MODEL_DEBUG: httpErrorCode=$httpCode | modelId=$modelId")
@@ -162,6 +162,7 @@ class ModelDownloadManager @Inject constructor(
                             if (bytesRead == -1) break
                             outputStream.write(buffer, 0, bytesRead)
                             downloadedBytes += bytesRead
+                            if (downloadedBytes > MAX_MODEL_BYTES) throw IOException("Unexpected model size.")
 
                             val nowMs = System.currentTimeMillis()
                             if (nowMs - lastProgressUpdateMs >= PROGRESS_UPDATE_INTERVAL_MS) {
@@ -189,21 +190,10 @@ class ModelDownloadManager @Inject constructor(
                     }
                 }
 
-                // Verify the temp file
                 setDownloadState(modelId, ModelDownloadState.Verifying)
-                if (!tempFile.exists() || tempFile.length() < MIN_VALID_FILE_BYTES) {
-                    tempFile.delete()
-                    setDownloadState(modelId, ModelDownloadState.Failed("Downloaded file is empty or too small — likely a corrupt download."))
-                    return@withContext
-                }
-
-                // Atomically move temp → dest
-                if (destFile.exists()) destFile.delete()
-                val moved = tempFile.renameTo(destFile)
-                if (!moved) {
-                    tempFile.copyTo(destFile, overwrite = true)
-                    tempFile.delete()
-                }
+                val advertised = body.contentLength()
+                check(advertised < 0 || downloadedBytes == advertised) { "Incomplete download." }
+                installVerified(model, tempFile, destFile)
 
                 Log.d(TAG, "MODEL_DEBUG: downloadCompleted | modelId=$modelId | storagePath=${destFile.absolutePath} | size=${destFile.length() / BYTES_PER_MB}MB")
                 setDownloadState(modelId, ModelDownloadState.Completed)
@@ -215,6 +205,9 @@ class ModelDownloadManager @Inject constructor(
                     setDownloadState(modelId, ModelDownloadState.Cancelled)
                 }
                 throw e
+            } finally {
+                tempFile.delete()
+            }
             }
         } catch (e: CancellationException) {
             // Cancel the OkHttp call so the in-flight TCP connection closes immediately
@@ -229,6 +222,8 @@ class ModelDownloadManager @Inject constructor(
             }
             Log.e(TAG, "MODEL_DEBUG: downloadFailed | modelId=$modelId | error=$msg")
             setDownloadState(modelId, ModelDownloadState.Failed(msg))
+        } catch (_: Exception) {
+            setDownloadState(modelId, ModelDownloadState.Failed("Model verification failed. Download the official package again."))
         } finally {
             synchronized(activeCalls) { activeCalls.remove(modelId) }
         }
@@ -253,7 +248,7 @@ class ModelDownloadManager @Inject constructor(
                         if (count < 0) break
                         output.write(buffer, 0, count)
                         total += count
-                        if (total > 2L * 1024 * 1024 * 1024) throw IOException("Unexpected model size.")
+                        if (total > MAX_MODEL_BYTES) throw IOException("Unexpected model size.")
                         setDownloadState(model.id, ModelDownloadState.Downloading(
                             ((total * 100) / (model.diskSizeMb * BYTES_PER_MB)).toInt().coerceIn(0, 99),
                             total / BYTES_PER_MB.toFloat(), model.diskSizeMb.toFloat()))
@@ -261,12 +256,7 @@ class ModelDownloadManager @Inject constructor(
                 }
             }
             setDownloadState(model.id, ModelDownloadState.Verifying)
-            check(temp.length() in 500_000_000L..900_000_000L) { "Unexpected model file size. Select the specified Gemma 3 1B .task file." }
-            // A .task is a ZIP bundle; reject unrelated or damaged input before passing to the runtime.
-            java.util.zip.ZipFile(temp).use { archive ->
-                check(archive.entries().hasMoreElements()) { "Empty model bundle." }
-            }
-            check(temp.renameTo(dest)) { "Could not install the model file." }
+            installVerified(model, temp, dest)
             setDownloadState(model.id, ModelDownloadState.Completed)
         } catch (e: CancellationException) {
             setDownloadState(model.id, ModelDownloadState.Cancelled)
@@ -275,6 +265,44 @@ class ModelDownloadManager @Inject constructor(
             setDownloadState(model.id, ModelDownloadState.Failed(e.message ?: "Model import failed."))
         } finally {
             temp.delete()
+        }
+    }
+
+    private fun digestFile(file: File) = File(file.path + ".sha256")
+
+    private suspend fun installVerified(model: LlmModel, temp: File, dest: File) {
+        val coroutine = currentCoroutineContext()
+        check(model.fileExtension == "task") { "Unsupported model package." }
+        check(temp.length() in 500_000_000L..900_000_000L) { "Unexpected model size." }
+        java.util.zip.ZipFile(temp).use { archive ->
+            check(archive.entries().hasMoreElements()) { "Empty model bundle." }
+        }
+        val digest = temp.inputStream().use { ModelIntegrity.sha256(it) { coroutine.ensureActive() } }
+        coroutine.ensureActive()
+        // Do not publish a half-copied model. Both files are on the same filesystem.
+        val receipt = digestFile(dest)
+        val temporaryReceipt = File(receipt.path + ".part")
+        try {
+            temporaryReceipt.writeText(digest)
+            check(!dest.exists()) { "Remove the previous model before replacing it." }
+            check(temp.renameTo(dest)) { "Could not install the model." }
+            if (!temporaryReceipt.renameTo(receipt)) {
+                dest.delete()
+                error("Could not store the integrity receipt.")
+            }
+        } finally {
+            temporaryReceipt.delete()
+        }
+    }
+
+    /** Previously installed models must be reimported once to establish a local receipt. */
+    suspend fun verifyInstalledModel(model: LlmModel) = withContext(Dispatchers.IO) {
+        val file = modelFile(model)
+        val receipt = digestFile(file)
+        check(receipt.isFile && receipt.length() == 64L) { "Model needs a fresh import to establish its integrity receipt." }
+        val coroutine = currentCoroutineContext()
+        check(ModelIntegrity.matches(file, receipt.readText()) { coroutine.ensureActive() }) {
+            "Installed model has changed or is corrupted. Remove it and import the official package again."
         }
     }
 
@@ -326,7 +354,9 @@ class ModelDownloadManager @Inject constructor(
     fun deleteModel(modelId: String) {
         val model = MODEL_CATALOGUE.firstOrNull { m -> m.id == modelId }
         if (model != null) {
-            modelFile(model).delete()
+            val file = modelFile(model)
+            file.delete()
+            digestFile(file).delete()
             Log.d(TAG, "MODEL_DEBUG: model deleted | modelId=$modelId")
         } else {
             // Legacy fallback for old .bin files
@@ -367,7 +397,7 @@ class ModelDownloadManager @Inject constructor(
         private const val BYTES_PER_MB                = 1024L * 1024L
         private const val GB_FLOAT                    = 1024f * 1024f * 1024f
         private const val MIN_BUFFER_BYTES            = 50L * 1024L * 1024L   // 50 MB safety buffer
-        private const val MIN_VALID_FILE_BYTES        = 1024L * 1024L          // 1 MB minimum valid model
+        private const val MAX_MODEL_BYTES = 900_000_000L
         private const val PROGRESS_UPDATE_INTERVAL_MS = 500L                   // update UI every 500ms
     }
 }

@@ -201,7 +201,7 @@ class ModelSetupViewModel @Inject constructor(
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(activeModelId = null, isModelReady = false,
-                        activationError = "Unable to activate model. Verify the .task file and available device memory.")
+                        activationError = "Unable to activate model. Remove and reimport the official .task file, and check available device memory.")
                 }
             } finally {
                 _uiState.update { it.copy(isActivating = false) }
