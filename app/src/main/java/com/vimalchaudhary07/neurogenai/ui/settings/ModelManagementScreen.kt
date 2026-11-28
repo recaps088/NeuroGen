@@ -46,23 +46,11 @@ fun ModelManagementScreen(
     onBack: () -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val modelFilePicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
-    ) { uri -> uri?.let { viewModel.importModel(it) } }
-    val openModelPage = {
-        try {
-            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
-                android.net.Uri.parse("https://huggingface.co/litert-community/Gemma3-1B-IT/tree/main")))
-        } catch (_: android.content.ActivityNotFoundException) {
-            android.widget.Toast.makeText(context, "Open huggingface.co in a browser to download the model.", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
     var showClearAllDialog by remember { mutableStateOf(false) }
     var deleteTargetId by remember { mutableStateOf<String?>(null) }
 
     // Refresh on first composition
-    LaunchedEffect(Unit) { viewModel.refreshDownloadedModels() }
+    LaunchedEffect(Unit) { viewModel.loadDeviceProfile() }
 
     Scaffold(
         topBar = {
@@ -103,12 +91,12 @@ fun ModelManagementScreen(
             }
 
             item {
-                Text("Download the official Q4 block128 ekv4096 .task package after accepting its licence, then import it.")
-                OutlinedButton(
-                    onClick = { modelFilePicker.launch(arrayOf("*/*")) },
-                    enabled = !uiState.isAnyDownloadActive && !uiState.isActivating,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Import downloaded .task model") }
+                Text("Download models directly in NeuroGen. Wi-Fi recommended; no account needed.")
+                uiState.deviceProfile?.let { device ->
+                    Text("${device.hardwareName} · %.1f GB total RAM · %.1f GB available RAM · %.1f GB free storage".format(device.totalRamMb / 1024f, device.availableRamMb / 1024f, device.freeStorageMb / 1024f), fontSize = 12.sp)
+                }
+                TextButton(onClick = { viewModel.loadDeviceProfile() }, enabled = !uiState.isAnyDownloadActive && !uiState.isActivating) { Text("Refresh device check") }
+                if (!uiState.isLoading && uiState.modelSelections.none { it.isRecommended }) Text("No model currently fits the estimated requirements.", color = MaterialTheme.colorScheme.error)
                 if (uiState.isActivating) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     Text("Initializing model…")
@@ -167,7 +155,8 @@ fun ModelManagementScreen(
             }
 
             // ── Model rows ────────────────────────────────────────────────
-            items(MODEL_CATALOGUE, key = { it.id }) { model ->
+            items(uiState.modelSelections.sortedByDescending { it.isRecommended }, key = { it.id }) { selection ->
+                val model = selection.model
                 val isDownloaded = uiState.downloadedModelIds.contains(model.id)
                 val isActive = uiState.activeModelId == model.id
                 val downloadState = uiState.downloadStateFor(model.id)
@@ -182,7 +171,11 @@ fun ModelManagementScreen(
                     isDownloaded = isDownloaded,
                     isActive = isActive,
                     downloadState = downloadState,
-                    onDownload = { openModelPage() },
+                    onDownload = { viewModel.startDownload(model.id) },
+                    canDownload = selection.canRunOnDevice && selection.hasEnoughStorage && model.directDownload && !uiState.isAnyDownloadActive && !uiState.isActivating,
+                    recommended = selection.isRecommended,
+                    compatibility = selection.warningMessage ?: "Estimated compatible",
+                    contextInfo = "${model.license} · ${model.contextTokens} token context · %.1f GB total RAM (est.)".format(model.ramRequiredMb / 1024f),
                     onCancel = { viewModel.cancelDownload(model.id) },
                     onDelete = { deleteTargetId = model.id },
                     onSetActive = { viewModel.setActiveModel(model.id) },
@@ -318,6 +311,10 @@ private fun ModelManagementRow(
     isDownloaded: Boolean,
     isActive: Boolean,
     downloadState: ModelDownloadState,
+    canDownload: Boolean,
+    recommended: Boolean,
+    compatibility: String,
+    contextInfo: String,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onDelete: () -> Unit,
@@ -359,7 +356,9 @@ private fun ModelManagementRow(
                         }
                     }
                     Text("$developer · $paramCount · ${ "%.1f".format(diskSizeMb / 1024f) } GB", fontSize = 12.sp, color = NeutralGray)
-                    Text(speed, fontSize = 11.sp, color = NeutralGray)
+                    Text(contextInfo, fontSize = 11.sp, color = NeutralGray)
+                    if (recommended) Text("Recommended for this phone", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
+                    Text(compatibility, fontSize = 11.sp, color = NeutralGray)
                 }
 
                 // Status indicator
@@ -457,7 +456,7 @@ private fun ModelManagementRow(
                             modifier = Modifier.fillMaxWidth().height(36.dp),
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            enabled = downloadState !is ModelDownloadState.Verifying,
+                            enabled = canDownload && downloadState !is ModelDownloadState.Verifying,
                         ) {
                             Icon(Icons.Rounded.Download, null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))

@@ -71,7 +71,7 @@ class ModelSetupViewModel @Inject constructor(
         val deviceProfile = recommendationEngine.getDeviceProfile()
         val selections = recommendationEngine.buildModelSelections(deviceProfile).map { selection ->
             selection.copy(isDownloaded = modelDownloadManager.isModelDownloaded(selection.model))
-        }
+        }.filter { it.model.directDownload || it.isDownloaded }
 
         // Load persisted active model from profile
         val activeModelId = try {
@@ -88,7 +88,7 @@ class ModelSetupViewModel @Inject constructor(
             current.copy(
                 deviceProfile = deviceProfile,
                 modelSelections = selections,
-                selectedModelId = selections.firstOrNull { it.isRecommended }?.id,
+                selectedModelId = current.selectedModelId?.takeIf { id -> selections.any { it.id == id } } ?: selections.firstOrNull { it.isRecommended }?.id,
                 activeModelId = current.activeModelId ?: activeModelId?.takeIf { it in downloadedIds },
                 downloadedModelIds = downloadedIds,
                 isLoading = false,
@@ -116,6 +116,16 @@ class ModelSetupViewModel @Inject constructor(
     override fun startDownload(modelId: String?) {
         val targetId = modelId ?: _uiState.value.selectedModelId ?: return
         val model = MODEL_CATALOGUE.firstOrNull { it.id == targetId } ?: return
+
+        if (downloadJobs.values.any { it.isActive } || _uiState.value.isAnyDownloadActive || _uiState.value.isActivating) return
+        val fresh = recommendationEngine.getDeviceProfile()
+        val eligibility = recommendationEngine.getModelSelections(fresh).firstOrNull { it.id == targetId } ?: return
+        if (!model.directDownload || !eligibility.canRunOnDevice || !eligibility.hasEnoughStorage) {
+            _uiState.update { it.copy(activationError = eligibility.warningMessage ?: "Model unavailable for in-app download.") }
+            loadDeviceProfile()
+            return
+        }
+        _uiState.update { it.copy(activationError = null, selectedModelId = targetId) }
 
         // Don't start if already downloading this specific model
         val currentState = _uiState.value.downloadStateFor(targetId)
@@ -146,6 +156,7 @@ class ModelSetupViewModel @Inject constructor(
                 Log.e(TAG, "MODEL_DEBUG: download error | modelId=$targetId | ${e.message}")
             } finally {
                 downloadJobs.remove(targetId)
+                loadDeviceProfile()
             }
         }
     }
@@ -187,7 +198,7 @@ class ModelSetupViewModel @Inject constructor(
     override fun setActiveModel(modelId: String) {
         if (_uiState.value.isActivating) return
         if (!modelDownloadManager.isModelDownloaded(modelId)) {
-            _uiState.update { it.copy(activationError = "Import the supported model first.") }
+            _uiState.update { it.copy(activationError = "Download the model first.") }
             return
         }
         _uiState.update { it.copy(isActivating = true, activationError = null) }
@@ -201,7 +212,7 @@ class ModelSetupViewModel @Inject constructor(
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(activeModelId = null, isModelReady = false,
-                        activationError = "Unable to activate model. Remove and reimport the official .task file, and check available device memory.")
+                        activationError = "Unable to activate model. Close other apps, try a smaller model, or delete and download again.")
                 }
             } finally {
                 _uiState.update { it.copy(isActivating = false) }
@@ -210,7 +221,7 @@ class ModelSetupViewModel @Inject constructor(
     }
 
     override fun deleteModel(modelId: String) {
-        if (_uiState.value.isActivating) return
+        if (_uiState.value.isActivating || downloadJobs.values.any { it.isActive } || _uiState.value.isAnyDownloadActive) return
         if (!llmEngine.cancel()) {
             _uiState.update { it.copy(activationError = "The local AI is busy. Wait for the current response before removing models.") }
             return
@@ -236,7 +247,7 @@ class ModelSetupViewModel @Inject constructor(
     }
 
     override fun deleteAllModels() {
-        if (_uiState.value.isActivating) return
+        if (_uiState.value.isActivating || downloadJobs.values.any { it.isActive } || _uiState.value.isAnyDownloadActive) return
         if (!llmEngine.cancel()) {
             _uiState.update { it.copy(activationError = "The local AI is busy. Wait for the current response before removing models.") }
             return

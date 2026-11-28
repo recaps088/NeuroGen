@@ -35,19 +35,6 @@ fun ModelSelectionScreen(
     onSetupComplete: () -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val modelFilePicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
-    ) { uri -> uri?.let { viewModel.importModel(it) } }
-    val openModelPage = {
-        val url = "https://huggingface.co/litert-community/Gemma3-1B-IT/tree/main"
-        try {
-            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-        } catch (_: android.content.ActivityNotFoundException) {
-            android.widget.Toast.makeText(context, "Open huggingface.co in a browser to download the model.", android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-
     val sortedModels = remember(uiState.modelSelections) {
         uiState.modelSelections.sortedWith(
             compareByDescending<ModelSelectionUi> { it.isRecommended }
@@ -137,12 +124,14 @@ fun ModelSelectionScreen(
                 }
             }
 
-            Text("Accept the Gemma licence in your browser, download the Q4 block128 ekv4096 .task file, then import it here.", fontSize = 12.sp)
-            OutlinedButton(
-                onClick = { modelFilePicker.launch(arrayOf("*/*")) },
-                enabled = !uiState.isAnyDownloadActive && !uiState.isActivating,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Import downloaded .task model") }
+            Text("Choose a model and download it directly here. No account or browser required. Wi-Fi is recommended for large downloads.", fontSize = 12.sp)
+            uiState.deviceProfile?.let { device ->
+                Text("${device.hardwareName} · ${device.cpuCoreCount} CPU cores · %.1f GB RAM currently available".format(device.availableRamMb / 1024f), fontSize = 12.sp)
+            }
+            TextButton(onClick = { viewModel.loadDeviceProfile() }, enabled = !uiState.isAnyDownloadActive && !uiState.isActivating) { Text("Refresh device check") }
+            if (!uiState.isLoading && recommendedModelId == null) {
+                Text("No model fits the current RAM and storage estimates. Close other apps, free storage, or continue without AI.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            }
             if (uiState.isActivating) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Text("Initializing offline AI model…")
@@ -183,9 +172,10 @@ fun ModelSelectionScreen(
                                     expandedModelId = if (expandedModelId == recommendedItem.model.id) null else recommendedItem.model.id
                                     viewModel.selectModel(recommendedItem.model.id)
                                 },
+                                downloadAllowed = !uiState.isAnyDownloadActive && !uiState.isActivating,
                                 onDownloadTapped = {
                                     viewModel.selectModel(recommendedItem.model.id)
-                                    openModelPage()
+                                    viewModel.startDownload(recommendedItem.model.id)
                                 },
                                 onCancelTapped = { viewModel.cancelDownload(recommendedItem.model.id) },
                                 onSetActiveTapped = { viewModel.setActiveModel(recommendedItem.model.id) },
@@ -224,9 +214,10 @@ fun ModelSelectionScreen(
                                 expandedModelId = if (expandedModelId == selection.model.id) null else selection.model.id
                                 viewModel.selectModel(selection.model.id)
                             },
-                            onDownloadTapped = {
+                            downloadAllowed = !uiState.isAnyDownloadActive && !uiState.isActivating,
+                                onDownloadTapped = {
                                 viewModel.selectModel(selection.model.id)
-                                openModelPage()
+                                viewModel.startDownload(selection.model.id)
                             },
                             onCancelTapped = { viewModel.cancelDownload(selection.model.id) },
                             onSetActiveTapped = { viewModel.setActiveModel(selection.model.id) },
@@ -274,6 +265,7 @@ fun ModelCard(
     isDownloaded: Boolean,
     downloadState: ModelDownloadState,
     onCardTapped: () -> Unit,
+    downloadAllowed: Boolean = true,
     onDownloadTapped: () -> Unit,
     onCancelTapped: () -> Unit,
     onSetActiveTapped: () -> Unit,
@@ -323,16 +315,6 @@ fun ModelCard(
                     Text(text = model.developer, fontSize = 12.sp, color = NeutralGray)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(modifier = Modifier.padding(end = 8.dp)) {
-                        repeat(5) { index ->
-                            Icon(
-                                imageVector = if (index < model.qualityRating) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                contentDescription = null,
-                                tint = GoldBadge,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
                     Icon(
                         imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                         contentDescription = null,
@@ -341,6 +323,9 @@ fun ModelCard(
                 }
             }
 
+            Text(if (selection.canRunOnDevice && (selection.hasEnoughStorage || isDownloaded)) "Estimated compatible" else "Not recommended for current device resources", fontSize = 11.sp,
+                color = if (selection.canRunOnDevice && (selection.hasEnoughStorage || isDownloaded)) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
+            Text("${model.license} · ${model.contextTokens} token context", fontSize = 11.sp, color = NeutralGray)
             // ── Compact download row (always visible even when collapsed) ──
             if (!isDownloaded) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -358,6 +343,7 @@ fun ModelCard(
                             )
                             FilledTonalButton(
                                 onClick = onDownloadTapped,
+                                enabled = downloadAllowed && selection.canRunOnDevice && selection.hasEnoughStorage && model.directDownload && downloadState !is ModelDownloadState.Verifying,
                                 modifier = Modifier.height(32.dp),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                                 shape = RoundedCornerShape(8.dp),
@@ -390,6 +376,7 @@ fun ModelCard(
                             )
                             FilledTonalButton(
                                 onClick = onDownloadTapped,
+                                enabled = downloadAllowed && selection.canRunOnDevice && selection.hasEnoughStorage && model.directDownload && downloadState !is ModelDownloadState.Verifying,
                                 modifier = Modifier.height(32.dp),
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                                 shape = RoundedCornerShape(8.dp),
@@ -421,7 +408,7 @@ fun ModelCard(
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         SpecStat("Speed", model.tokensPerSecond)
-                        SpecStat("Depth", model.personalityScore, highlightColor = MaterialTheme.colorScheme.secondary)
+                        SpecStat("Context", model.contextTokens.toString() + " tokens")
                     }
                     Spacer(modifier = Modifier.height(10.dp))
 
@@ -503,6 +490,7 @@ fun ModelCard(
                             }
                             Button(
                                 onClick = onDownloadTapped,
+                                enabled = downloadAllowed && selection.canRunOnDevice && selection.hasEnoughStorage && model.directDownload && downloadState !is ModelDownloadState.Verifying,
                                 modifier = Modifier.fillMaxWidth().height(48.dp),
                                 shape = RoundedCornerShape(12.dp),
                             ) {
@@ -514,6 +502,7 @@ fun ModelCard(
                         else -> {
                             Button(
                                 onClick = onDownloadTapped,
+                                enabled = downloadAllowed && selection.canRunOnDevice && selection.hasEnoughStorage && model.directDownload && downloadState !is ModelDownloadState.Verifying,
                                 modifier = Modifier.fillMaxWidth().height(48.dp),
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
