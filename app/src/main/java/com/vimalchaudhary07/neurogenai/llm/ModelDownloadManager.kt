@@ -56,6 +56,7 @@ class ModelDownloadManager @Inject constructor(
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
         .followRedirects(true)
+        .followSslRedirects(false)
         .addInterceptor { chain ->
             // HuggingFace /resolve/ URLs may redirect to CDN — follow them
             val original = chain.request()
@@ -77,13 +78,17 @@ class ModelDownloadManager @Inject constructor(
      */
     suspend fun downloadModel(model: LlmModel): Unit = withContext(Dispatchers.IO) {
         val modelId = model.id
+        if (!model.directDownload || model.expectedSha256 == null) {
+            setDownloadState(modelId, ModelDownloadState.Failed("This package is not available for account-free download."))
+            return@withContext
+        }
         val destFile = modelFile(model)
         destFile.parentFile?.mkdirs()
 
         Log.d(TAG, "MODEL_DEBUG: downloadStarted | modelId=$modelId | url=${model.downloadUrl} | destPath=${destFile.absolutePath}")
 
         // Pre-flight: check available storage
-        val requiredBytes = model.diskSizeMb * BYTES_PER_MB
+        val requiredBytes = model.maxDownloadBytes
         val freeBytes = freeStorageBytes()
         if (freeBytes < requiredBytes + MIN_BUFFER_BYTES) {
             val msg = "Not enough storage. Need %.1f GB, have %.1f GB free.".format(
@@ -113,10 +118,7 @@ class ModelDownloadManager @Inject constructor(
 
             if (!response.isSuccessful) {
                 val errorMsg = when (httpCode) {
-                    401 -> "Access denied (HTTP 401). This model requires a HuggingFace account. " +
-                        "Try a different model."
-                    403 -> "Forbidden (HTTP 403). You may need to accept the model's licence on " +
-                        "huggingface.co before downloading."
+                    401, 403 -> "The public model endpoint refused access. Try another model."
                     404 -> "Model file not found (HTTP 404). The download URL may have changed."
                     429 -> "Too many requests (HTTP 429). Please wait a minute and try again."
                     503 -> "HuggingFace servers are temporarily unavailable. Try again later."
@@ -162,7 +164,7 @@ class ModelDownloadManager @Inject constructor(
                             if (bytesRead == -1) break
                             outputStream.write(buffer, 0, bytesRead)
                             downloadedBytes += bytesRead
-                            if (downloadedBytes > MAX_MODEL_BYTES) throw IOException("Unexpected model size.")
+                            if (downloadedBytes > model.maxDownloadBytes) throw IOException("Unexpected model size.")
 
                             val nowMs = System.currentTimeMillis()
                             if (nowMs - lastProgressUpdateMs >= PROGRESS_UPDATE_INTERVAL_MS) {
@@ -214,6 +216,10 @@ class ModelDownloadManager @Inject constructor(
             synchronized(activeCalls) { activeCalls.remove(modelId) }?.cancel()
             throw e
         } catch (e: IOException) {
+            if (call.isCanceled()) {
+                setDownloadState(modelId, ModelDownloadState.Cancelled)
+                return@withContext
+            }
             val msg = when {
                 e.message?.contains("ENOSPC") == true -> "Storage full — free up space and try again."
                 e.message?.contains("timeout") == true -> "Download timed out. Check your internet connection."
@@ -248,7 +254,7 @@ class ModelDownloadManager @Inject constructor(
                         if (count < 0) break
                         output.write(buffer, 0, count)
                         total += count
-                        if (total > MAX_MODEL_BYTES) throw IOException("Unexpected model size.")
+                        if (total > model.maxDownloadBytes) throw IOException("Unexpected model size.")
                         setDownloadState(model.id, ModelDownloadState.Downloading(
                             ((total * 100) / (model.diskSizeMb * BYTES_PER_MB)).toInt().coerceIn(0, 99),
                             total / BYTES_PER_MB.toFloat(), model.diskSizeMb.toFloat()))
@@ -273,11 +279,14 @@ class ModelDownloadManager @Inject constructor(
     private suspend fun installVerified(model: LlmModel, temp: File, dest: File) {
         val coroutine = currentCoroutineContext()
         check(model.fileExtension == "task") { "Unsupported model package." }
-        check(temp.length() in 500_000_000L..900_000_000L) { "Unexpected model size." }
+        check(temp.length() in 100_000_000L..model.maxDownloadBytes) { "Unexpected model size." }
         java.util.zip.ZipFile(temp).use { archive ->
             check(archive.entries().hasMoreElements()) { "Empty model bundle." }
         }
         val digest = temp.inputStream().use { ModelIntegrity.sha256(it) { coroutine.ensureActive() } }
+        model.expectedSha256?.let { expected ->
+            check(digest == expected) { "Model checksum differs from the published package." }
+        }
         coroutine.ensureActive()
         // Do not publish a half-copied model. Both files are on the same filesystem.
         val receipt = digestFile(dest)
@@ -301,7 +310,8 @@ class ModelDownloadManager @Inject constructor(
         val receipt = digestFile(file)
         check(receipt.isFile && receipt.length() == 64L) { "Model needs a fresh import to establish its integrity receipt." }
         val coroutine = currentCoroutineContext()
-        check(ModelIntegrity.matches(file, receipt.readText()) { coroutine.ensureActive() }) {
+        val expected = model.expectedSha256 ?: receipt.readText()
+        check(receipt.readText() == expected && ModelIntegrity.matches(file, expected) { coroutine.ensureActive() }) {
             "Installed model has changed or is corrupted. Remove it and import the official package again."
         }
     }
@@ -388,7 +398,7 @@ class ModelDownloadManager @Inject constructor(
             val stat = StatFs(context.filesDir.absolutePath)
             stat.availableBlocksLong * stat.blockSizeLong
         } catch (e: Exception) {
-            Long.MAX_VALUE
+            0L
         }
     }
 
@@ -396,8 +406,7 @@ class ModelDownloadManager @Inject constructor(
         private const val BUFFER_SIZE                 = 64 * 1024        // 64 KB
         private const val BYTES_PER_MB                = 1024L * 1024L
         private const val GB_FLOAT                    = 1024f * 1024f * 1024f
-        private const val MIN_BUFFER_BYTES            = 50L * 1024L * 1024L   // 50 MB safety buffer
-        private const val MAX_MODEL_BYTES = 900_000_000L
+        private const val MIN_BUFFER_BYTES            = 512L * 1024L * 1024L   // 50 MB safety buffer
         private const val PROGRESS_UPDATE_INTERVAL_MS = 500L                   // update UI every 500ms
     }
 }

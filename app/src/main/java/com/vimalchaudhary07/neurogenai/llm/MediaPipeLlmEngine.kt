@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
 class MediaPipeLlmEngine @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val modelDownloadManager: ModelDownloadManager,
+    private val recommendationEngine: ModelRecommendationEngine,
 ) {
     @Volatile private var llmInference: LlmInference? = null
     @Volatile private var loadedModelId: String? = null
@@ -48,10 +49,13 @@ class MediaPipeLlmEngine @Inject constructor(
             modelDownloadManager.verifyInstalledModel(model)
             val options = LlmInference.LlmInferenceOptions.builder()
                 .setModelPath(file.absolutePath)
-                .setMaxTokens(MAX_TOKENS)
+                .setMaxTokens(model.contextTokens)
                 .build()
             try {
                 closeIdleEngine()
+                check(ModelFitPolicy.canRun(model, recommendationEngine.getDeviceProfile())) {
+                    "Insufficient available memory or unsupported device."
+                }
                 llmInference = LlmInference.createFromOptions(context, options)
                 loadedModelId = modelId
                 _isReady.value = true
@@ -86,7 +90,9 @@ class MediaPipeLlmEngine @Inject constructor(
         }
         _isGenerating.value = true
         try {
-            inference.generateResponseAsync(prompt) { partial, done ->
+            val model = MODEL_CATALOGUE.firstOrNull { it.id == loadedModelId } ?: error("No active model.")
+            val usablePrompt = PromptBudget.fit(prompt, model.contextTokens - 256) { inference.sizeInTokens(it) }
+            inference.generateResponseAsync(usablePrompt) { partial, done ->
                 if (partial.isNotEmpty()) trySend(partial)
                 if (done) {
                     completed.set(true)
@@ -124,7 +130,6 @@ class MediaPipeLlmEngine @Inject constructor(
         old?.close()
     }
 
-    private companion object { const val MAX_TOKENS = 4096 }
 }
 
 class LlmInitializationException(modelId: String, cause: Throwable) :

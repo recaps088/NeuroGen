@@ -61,6 +61,7 @@ data class DeviceProfileUi(
         totalRamMb >= 6000  -> "Mid-Range"
         else                -> "Entry-Level"
     },
+    val supportedHardware: Boolean = true,
     val freeStorageDisplay: String = "${freeStorageMb / 1024} GB free",
 )
 
@@ -109,7 +110,7 @@ data class ModelSetupUiState(
 
     /** True if any model is currently downloading. */
     val isAnyDownloadActive: Boolean
-        get() = downloadStates.values.any { it is ModelDownloadState.Downloading }
+        get() = downloadStates.values.any { it is ModelDownloadState.Downloading || it is ModelDownloadState.Verifying }
 
     /** Convenience: the currently downloading model ID, if any. */
     val activeDownloadModelId: String?

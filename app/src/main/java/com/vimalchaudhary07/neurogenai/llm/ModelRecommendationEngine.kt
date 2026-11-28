@@ -34,35 +34,19 @@ class ModelRecommendationEngine @Inject constructor(
                 .joinToString(separator = " / ")
                 .ifBlank { "Unknown" },
             isHighEndChip = isHighEndChip(),
+            supportedHardware = android.os.Process.is64Bit() && Build.SUPPORTED_ABIS.contains("arm64-v8a"),
         )
     }
 
-    fun getRecommendedModelId(device: DeviceProfileUi): String =
-        MODEL_CATALOGUE.first().id
-
+    fun getRecommendedModelId(device: DeviceProfileUi): String? = ModelFitPolicy.recommend(device)
     fun buildModelSelections(device: DeviceProfileUi): List<ModelSelectionUi> = getModelSelections(device)
-
     fun getModelSelections(device: DeviceProfileUi): List<ModelSelectionUi> {
         val recommendedId = getRecommendedModelId(device)
-        val softRamLimitMb = (device.totalRamMb * 0.85).roundToInt()
-
-        return MODEL_CATALOGUE
-            .sortedWith(compareByDescending<LlmModel> { it.qualityRating }.thenBy { it.diskSizeMb })
-            .map { model ->
-                ModelSelectionUi(
-                    model = model,
-                    isRecommended = model.id == recommendedId,
-                    canRunOnDevice = model.ramRequiredMb <= softRamLimitMb,
-                    hasEnoughStorage = model.diskSizeMb <= device.freeStorageMb,
-                    warningMessage = when {
-                        model.ramRequiredMb > softRamLimitMb ->
-                            "Needs ${model.ramRequiredMb / 1024}GB RAM, your device has ${device.totalRamMb / 1024}GB. May run slowly."
-                        model.diskSizeMb > device.freeStorageMb ->
-                            "Needs ${model.diskSizeMb / 1024}GB storage. You have ${device.freeStorageMb / 1024}GB free."
-                        else -> null
-                    },
-                )
-            }
+        return MODEL_CATALOGUE.sortedBy { it.qualityRating }.map { model ->
+            ModelSelectionUi(model, model.id == recommendedId,
+                ModelFitPolicy.canRun(model, device), ModelFitPolicy.hasSpace(model, device),
+                ModelFitPolicy.warning(model, device))
+        }
     }
 
     private fun isHighEndChip(): Boolean {
