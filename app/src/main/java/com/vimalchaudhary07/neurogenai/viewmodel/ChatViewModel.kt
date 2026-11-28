@@ -26,6 +26,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.LocalDateTime
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,6 +55,7 @@ class ChatViewModel @Inject constructor(
     private var sessionTimerJob: Job? = null
     private var generationJob: Job? = null
     private var sessionsObserverJob: Job? = null
+    private var sessionOpenJob: Job? = null
 
     init {
         observeVoiceState()
@@ -67,39 +69,52 @@ class ChatViewModel @Inject constructor(
     }
 
     override fun startNewSession() {
-        viewModelScope.launch {
-            val session = chatRepository.startSession()
-            _uiState.update {
-                it.copy(
-                    activeSessionId = session.id,
-                    sessionId = session.id,
-                    sessions = listOf(session.toUi()) + it.sessions,
-                    messages = emptyList(),
-                    uiMessages = emptyList(),
-                    sessionSummary = "",
-                    isSessionActive = true,
-                    sessionDurationSeconds = 0,
-                    breathingBreakAvailable = false,
-                    error = null,
-                    errorMessage = null,
-                )
+        if (sessionOpenJob?.isActive == true || _uiState.value.activeSessionId != null || _uiState.value.isFinalizingSession) return
+        sessionOpenJob = viewModelScope.launch {
+            try {
+                openSession(chatRepository.startSession(), emptyList())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = "Could not start a session.") }
             }
-            observeMessages(session.id)
-            startSessionTimer()
         }
     }
 
     override fun selectSession(sessionId: String) {
+        if (sessionOpenJob?.isActive == true || _uiState.value.isFinalizingSession || _uiState.value.activeSessionId == sessionId) return
+        sessionOpenJob = viewModelScope.launch {
+            try {
+                val session = requireNotNull(chatRepository.getSession(sessionId))
+                openSession(session, chatRepository.getMessagesOnce(sessionId))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = "Could not open this session.") }
+            }
+        }
+    }
+
+    private fun openSession(session: ChatSession, messages: List<ChatMessage>) {
+        messageObserverJob?.cancel()
         _uiState.update {
             it.copy(
-                activeSessionId = sessionId,
-                sessionId = sessionId,
+                activeSessionId = session.id,
+                sessionId = session.id,
+                messages = messages.map { message -> message.toChatMessageUi() },
+                uiMessages = messages.map { message -> message.toUiMessage() },
+                inputText = "",
+                sessionSummary = "",
                 isSessionActive = true,
+                sessionDurationSeconds = 0,
+                breathingBreakAvailable = false,
+                crisisDetected = false,
+                sessionSaveError = null,
                 error = null,
                 errorMessage = null,
             )
         }
-        observeMessages(sessionId)
+        observeMessages(session.id)
         startSessionTimer()
     }
 
@@ -113,9 +128,7 @@ class ChatViewModel @Inject constructor(
 
     override fun sendMessage(text: String) {
         val content = text.trim()
-        if (content.isEmpty()) return
-
-        generationJob?.cancel()
+        if (content.isEmpty() || generationJob?.isActive == true || _uiState.value.activeSessionId == null || _uiState.value.isFinalizingSession) return
         generationJob = viewModelScope.launch {
             val sessionId = ensureSessionId()
 
@@ -174,13 +187,15 @@ class ChatViewModel @Inject constructor(
                         isGenerating = true,
                         isStreaming = false,
                         streamingText = "",
-                        error = "Initializing secure offline AI therapist...",
-                        errorMessage = "Initializing secure offline AI therapist..."
+                        error = "Initializing local AI model...",
+                        errorMessage = "Initializing local AI model..."
                     )
                 }
                 try {
                     chatRepository.initializeLlm(activeModelId)
                     userProfileRepository.setActiveModel(activeModelId)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     _uiState.update {
                         it.copy(
@@ -201,7 +216,7 @@ class ChatViewModel @Inject constructor(
                 }
             }
 
-            val prompt = buildPrompt()
+            val prompt = buildPrompt(sessionId)
             var fullResponse = ""
             chatRepository.generateResponse(prompt)
                 .catch { throwable ->
@@ -229,7 +244,7 @@ class ChatViewModel @Inject constructor(
 
     override fun stopGeneration() {
         generationJob?.cancel()
-        chatRepository.cancelGeneration()
+        if (_uiState.value.isGenerating) chatRepository.cancelGeneration()
         _uiState.update { it.copy(isGenerating = false, isStreaming = false, streamingText = "") }
     }
 
@@ -242,26 +257,29 @@ class ChatViewModel @Inject constructor(
     }
 
     override fun endSession() {
-        val sessionId = _uiState.value.activeSessionId
+        val state = _uiState.value
+        if (state.isFinalizingSession) return
+        val sessionId = state.activeSessionId ?: state.sessionId.takeIf { state.sessionSaveError != null } ?: return
         sessionTimerJob?.cancel()
         speechEngine.cancelListening()
         stopSpeaking()
         stopGeneration()
-        if (sessionId != null) {
-            viewModelScope.launch {
-                val summary = buildSessionSummary(sessionId)
-                chatRepository.endSession(sessionId, summary = summary)
-                userProfileRepository.recordSessionEnded()
-                _uiState.update { it.copy(sessionSummary = summary) }
-            }
-        }
         _uiState.update {
-            it.copy(
-                activeSessionId = null,
-                isSessionActive = false,
-                isVoiceListening = false,
-                waveformAmplitude = 0f,
-            )
+            it.copy(activeSessionId = null, isSessionActive = false, isFinalizingSession = true,
+                sessionSaveError = null, isVoiceListening = false, waveformAmplitude = 0f)
+        }
+        viewModelScope.launch {
+            try {
+                generationJob?.join()
+                val summary = buildSessionSummary(sessionId)
+                val firstCompletion = chatRepository.endSession(sessionId, summary)
+                if (firstCompletion) userProfileRepository.recordSessionEnded()
+                _uiState.update { it.copy(sessionSummary = summary, isFinalizingSession = false) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isFinalizingSession = false, sessionSaveError = "Could not finish saving the session. Try again.") }
+            }
         }
     }
 
@@ -342,14 +360,14 @@ class ChatViewModel @Inject constructor(
         )
     }
 
-    private suspend fun buildPrompt(): String {
+    private suspend fun buildPrompt(sessionId: String): String {
         val profile = userProfileRepository.getOrCreateProfile()
         return PromptBuilder.build(
             systemPrompt = loadSystemPrompt(),
             userName = profile.name,
             sessionNumber = profile.sessionCount + 1,
             firstSessionDate = userProfileRepository.formatFirstSessionDate(profile),
-            messages = _uiState.value.uiMessages,
+            messages = chatRepository.getMessagesOnce(sessionId).map { it.toUiMessage() },
             timeContext = LocalDateTime.now().toString(),
         )
     }

@@ -231,7 +231,6 @@ fun SessionHomeScreen(
                             viewModel = viewModel,
                             onSessionClick = {
                                 viewModel.selectSession(session.id)
-                                onSessionSelected(session.id)
                             }
                         )
                     }

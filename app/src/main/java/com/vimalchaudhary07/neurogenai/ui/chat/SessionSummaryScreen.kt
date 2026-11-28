@@ -39,7 +39,6 @@ fun SessionSummaryScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var selectedPostMood by remember { mutableStateOf<String?>(null) }
     
     val savedQuotes = remember(uiState.messages) {
         uiState.messages.filter { it.isSavedQuote }
@@ -47,10 +46,9 @@ fun SessionSummaryScreen(
     
     val durationMinutes = remember(uiState.sessionDurationSeconds) {
         val mins = uiState.sessionDurationSeconds / 60
-        if (mins == 0) 1 else mins
+        mins
     }
 
-    val mockSummary = "We explored feelings of workplace anxiety and set actionable breathing targets to practice when heart rate spikes occur. You identified key triggers related to deadlines and reframed negative automatic thoughts successfully."
     var showTranscriptDialog by remember { mutableStateOf(false) }
 
     Box(
@@ -84,14 +82,14 @@ fun SessionSummaryScreen(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Session Complete",
+                    text = if (uiState.isFinalizingSession) "Saving session…" else if (uiState.sessionSaveError != null) "Session not finalized" else "Session recap",
                     style = MaterialTheme.typography.displayMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "You talked for $durationMinutes minutes today.",
+                    text = if (durationMinutes == 0) "Less than a minute in this visit." else "You talked for $durationMinutes minutes in this visit.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = NeutralGray,
                     textAlign = TextAlign.Center
@@ -110,14 +108,16 @@ fun SessionSummaryScreen(
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Text(
-                            text = "AI Session Summary",
+                            text = "Conversation recap",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = uiState.sessionSummary.ifBlank { mockSummary },
+                            text = uiState.sessionSaveError ?: uiState.sessionSummary.ifBlank {
+                                if (uiState.isFinalizingSession) "Saving your conversation…" else "No recap is available."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onBackground,
                             lineHeight = 22.sp
@@ -166,84 +166,18 @@ fun SessionSummaryScreen(
                 }
             }
 
-            // Post Session Mood Log
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
-                        Text(
-                            text = "How do you feel after this session?",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        
-                        Spacer(modifier = Modifier.height(14.dp))
-                        
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            val moodList = listOf(
-                                Triple("😔", MoodSad, "Sad"),
-                                Triple("😤", MoodAngry, "Angry"),
-                                Triple("😰", MoodAnxious, "Anxious"),
-                                Triple("😌", MoodCalm, "Calm"),
-                                Triple("😊", MoodHappy, "Happy")
-                            )
-                            moodList.forEach { (emoji, color, name) ->
-                                val isSelected = selectedPostMood == name
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { selectedPostMood = name }
-                                        .background(
-                                            if (isSelected) color.copy(alpha = 0.25f)
-                                            else Color.Transparent
-                                        )
-                                        .padding(8.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(CircleShape)
-                                            .background(color.copy(alpha = 0.15f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(text = emoji, fontSize = 24.sp)
-                                    }
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = name,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isSelected) color else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             // CTAs
             item {
                 Spacer(modifier = Modifier.height(12.dp))
                 Button(
                     onClick = {
-                        viewModel.endSession()
-                        onSaveSession()
+                        if (uiState.sessionSaveError != null) viewModel.endSession() else onSaveSession()
                     },
+                    enabled = !uiState.isFinalizingSession,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp)
                 ) {
-                    Text("Save Session", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(if (uiState.sessionSaveError != null) "Retry saving" else "Done", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
