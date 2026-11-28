@@ -276,7 +276,14 @@ fun NeuroGenNavGraph(
             SecurityScreen(
                 viewModel = authViewModel,
                 onBack = { navController.popBackStack() },
+                onBackup = { navController.navigate("backup_settings") },
             )
+        }
+        composable("backup_settings") {
+            val backupViewModel: com.vimalchaudhary07.neurogenai.viewmodel.BackupViewModel = hiltViewModel()
+            com.vimalchaudhary07.neurogenai.ui.settings.BackupScreen(backupViewModel) {
+                navController.popBackStack()
+            }
         }
     }
 }
