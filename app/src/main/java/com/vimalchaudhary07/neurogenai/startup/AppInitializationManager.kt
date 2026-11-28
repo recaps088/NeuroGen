@@ -102,28 +102,6 @@ class AppInitializationManager @Inject constructor(
         _state.value = StartupState.Ready
     }
 
-    suspend fun resetDatabase(): Boolean = withContext(Dispatchers.IO) {
-        startupMutex.withLock {
-            _state.value = StartupState.RecoveringDatabase
-            try {
-                databaseManager.resetDatabase()
-                if (databaseManager.state.value !is DatabaseState.Success) {
-                    _state.value = StartupState.Error("Database reset failed. Please retry.")
-                    return@withLock false
-                }
-                authRepository.removeAllAuth()
-                authRepository.setOnboardingComplete(false)
-                executeStartup()
-                _state.value is StartupState.Ready
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.value = StartupState.Error("Database reset failed. Please retry.")
-                false
-            }
-        }
-    }
-
     suspend fun retry() = withContext(Dispatchers.IO) {
         startupMutex.withLock {
             Log.d("STARTUP_DEBUG", "STARTUP_DEBUG: Retry triggered.")

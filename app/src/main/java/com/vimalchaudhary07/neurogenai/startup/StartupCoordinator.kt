@@ -14,10 +14,6 @@ class StartupCoordinator @Inject constructor(
         initializationManager.startInitialization()
     }
 
-    suspend fun resetDatabase(): Boolean {
-        return initializationManager.resetDatabase()
-    }
-
     suspend fun retry() {
         initializationManager.retry()
     }

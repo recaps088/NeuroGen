@@ -10,6 +10,9 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import com.vimalchaudhary07.neurogenai.startup.StartupState
 import com.vimalchaudhary07.neurogenai.navigation.NeuroGenNavGraph
@@ -45,10 +48,12 @@ class MainActivity : FragmentActivity() {
                         val dbState by authViewModel.databaseState.collectAsState()
                         val errorType = (dbState as? com.vimalchaudhary07.neurogenai.data.room.DatabaseState.Error)?.errorType
                             ?: com.vimalchaudhary07.neurogenai.data.room.DatabaseErrorType.UNKNOWN
+                        var showFactoryReset by remember { mutableStateOf(false) }
+                        if (showFactoryReset) com.vimalchaudhary07.neurogenai.ui.settings.FactoryResetDialog(authViewModel) { showFactoryReset = false }
                         DatabaseRecoveryScreen(
                             errorMessage = state.message,
                             errorType = errorType,
-                            onReset = { authViewModel.resetDatabase() },
+                            onReset = { showFactoryReset = true },
                             onRetry = { authViewModel.retryDatabase() },
                             modifier = Modifier.fillMaxSize(),
                         )

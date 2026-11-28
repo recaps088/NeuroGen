@@ -46,7 +46,10 @@ interface IAuthViewModel {
     fun completeOnboarding() = Unit
 
     // ── Recovery & Settings ───────────────────────────────────────────────────
-    fun resetDatabase() = Unit
+    suspend fun factoryResetRequiresPin(): Boolean = error("Authentication unavailable")
+    suspend fun performAuthenticatedFactoryReset(confirmation: String, pin: String, deviceAuthenticated: Boolean):
+        com.vimalchaudhary07.neurogenai.security.FactoryResetResult =
+        com.vimalchaudhary07.neurogenai.security.FactoryResetResult.DENIED
     fun retryDatabase() = Unit
     fun triggerEmergencyRecovery() = Unit
 }

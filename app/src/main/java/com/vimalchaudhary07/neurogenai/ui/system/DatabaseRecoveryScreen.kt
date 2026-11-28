@@ -27,7 +27,6 @@ fun DatabaseRecoveryScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showResetDialog by remember { mutableStateOf(false) }
 
     // Curated deep violet/dark gradient palette
     val gradientBrush = Brush.verticalGradient(
@@ -150,7 +149,7 @@ fun DatabaseRecoveryScreen(
 
             // Reset Button (Critical Action)
             OutlinedButton(
-                onClick = { showResetDialog = true },
+                onClick = onReset,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF5252)),
                 border = BorderStroke(1.dp, Color(0x66FF5252)),
                 shape = RoundedCornerShape(14.dp),
@@ -159,7 +158,7 @@ fun DatabaseRecoveryScreen(
                     .height(52.dp)
             ) {
                 Text(
-                    text = "Reset Database (Deletes Chat History)",
+                    text = "Authenticated factory reset",
                     fontWeight = FontWeight.Medium,
                     fontSize = 14.sp
                 )
@@ -167,44 +166,4 @@ fun DatabaseRecoveryScreen(
         }
     }
 
-    // Double-check warning dialog
-    if (showResetDialog) {
-        AlertDialog(
-            onDismissRequest = { showResetDialog = false },
-            containerColor = Color(0xFF221B2C),
-            title = {
-                Text(
-                    text = "Reset Application Database?",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = "This will permanently erase all chat history, voice logs, journal entries, and custom settings. Your onboarding profile and API keys will need to be re-setup. This action CANNOT be undone.",
-                    color = Color(0xFFB0ACC0),
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showResetDialog = false
-                        onReset()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF5252))
-                ) {
-                    Text("Yes, Reset Completely", color = Color.White)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showResetDialog = false }
-                ) {
-                    Text("Cancel", color = Color.White)
-                }
-            }
-        )
-    }
 }

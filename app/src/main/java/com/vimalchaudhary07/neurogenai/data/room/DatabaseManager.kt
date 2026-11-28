@@ -112,26 +112,6 @@ class DatabaseManager @Inject constructor(
         _state.value = DatabaseState.Error(type, message)
     }
 
-    suspend fun resetDatabase() = withContext(Dispatchers.IO) {
-        _state.value = DatabaseState.Loading
-        try {
-            databaseHolder.forceCloseAndReset()
-            val dbFile = context.getDatabasePath("neurogenai.db")
-            context.deleteDatabase("neurogenai.db")
-            check(listOf("", "-wal", "-shm", "-journal").none { suffix ->
-                File(dbFile.path + suffix).exists()
-            }) { "Database deletion did not complete." }
-            keyManager.clearAfterDatabaseDeleted()
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleInitializationError(DatabaseErrorType.UNKNOWN, "Explicit database reset failed.")
-            return@withContext
-        }
-        _state.value = DatabaseState.Uninitialized
-        initialize()
-    }
-
     fun triggerEmergencyRecoveryForTesting() {
         handleInitializationError(DatabaseErrorType.UNKNOWN, "MANUAL EMERGENCY RECOVERY TRIGGERED FOR DIAGNOSTIC TESTING.")
     }

@@ -33,6 +33,7 @@ class AuthViewModel @Inject constructor(
     private val userProfileRepository: UserProfileRepository,
     private val databaseManager: DatabaseManager,
     private val startupCoordinator: StartupCoordinator,
+    private val factoryResetManager: com.vimalchaudhary07.neurogenai.security.FactoryResetManager,
 ) : ViewModel(), IAuthViewModel {
 
     private val _uiState = MutableStateFlow(AuthUiState())
@@ -85,27 +86,11 @@ class AuthViewModel @Inject constructor(
 
 
 
-    override fun resetDatabase() {
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isStateLoaded = false) // Trigger overlay loader
-            val success = startupCoordinator.resetDatabase()
-            if (success) {
-                _uiState.value = _uiState.value.copy(
-                    isSetupComplete = false,
-                    hasPinSet = false,
-                    biometricEnabled = false,
-                    isStateLoaded = true,
-                )
-            }
-            withContext(Dispatchers.Main) {
-                if (success) {
-                    android.widget.Toast.makeText(context, "Database reset completed successfully.", android.widget.Toast.LENGTH_SHORT).show()
-                } else {
-                    android.widget.Toast.makeText(context, "Failed to reset database.", android.widget.Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-    }
+    override suspend fun factoryResetRequiresPin(): Boolean = factoryResetManager.requiresPin()
+
+    override suspend fun performAuthenticatedFactoryReset(confirmation: String, pin: String, deviceAuthenticated: Boolean):
+        com.vimalchaudhary07.neurogenai.security.FactoryResetResult =
+        factoryResetManager.reset(confirmation, pin, deviceAuthenticated)
 
     override fun retryDatabase() {
         viewModelScope.launch {

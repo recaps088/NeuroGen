@@ -61,6 +61,8 @@ fun SecurityScreen(
     var changing by remember { mutableStateOf(false) }
     var credentialError by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var showFactoryReset by remember { mutableStateOf(false) }
+    if (showFactoryReset) FactoryResetDialog(viewModel) { showFactoryReset = false }
 
 
 
@@ -114,6 +116,16 @@ fun SecurityScreen(
                 }
                 Text("With a PIN configured, NeuroGen locks after one minute in the background. Screenshots and recent-app previews are blocked.", fontSize = 12.sp)
             }
+            HorizontalDivider()
+            Text("Danger zone", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+            Text("Permanently erase all local app data, including encrypted and protected records. Authentication required.", fontSize = 13.sp)
+            OutlinedButton(onClick = { showFactoryReset = true }, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                Icon(Icons.Rounded.DeleteForever, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Erase all data (factory reset)")
+            }
+            HorizontalDivider()
             // Description card
             Card(
                 colors = CardDefaults.cardColors(
