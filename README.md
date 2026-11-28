@@ -4,7 +4,7 @@ NeuroGen is a Kotlin/Jetpack Compose application for journaling, mood tracking a
 
 ## Development status
 
-Foundation changes from [pull request #1](https://github.com/recaps088/NeuroGen/pull/1) and subsequent feature work are integrated into `main`. The app is **not release-ready**. GitHub Actions now builds and tests every main push. Android compilation, instrumentation and physical-device validation remain release gates until confirmed.
+Foundation changes from [pull request #1](https://github.com/recaps088/NeuroGen/pull/1) and subsequent feature work are integrated into `main`. A [successful debug build](https://github.com/recaps088/NeuroGen/actions/runs/46133249503) passed compilation, unit tests, lint and privacy checks at commit `3b86067`. Later commits require their own CI results. The app is **not production-ready** until device validation and release checks pass.
 
 ## Build
 
@@ -27,7 +27,7 @@ The catalogue targets MediaPipe-compatible Gemma 3 1B packages. Arbitrary GGUF m
 2. Sign in and accept the applicable Gemma license. Download `Gemma3-1B-IT_multi-prefill-seq_q4_block128_ekv4096.task` using the browser.
 3. In NeuroGen's model screen, import the downloaded file and activate it. Activation errors are shown instead of marking a failed model as ready.
 
-The model is not bundled. Initial acquisition needs internet access; inference is intended to run locally after activation. Device compatibility must be tested.
+The model is not bundled. Initial acquisition needs internet access; inference is intended to run locally after activation. Device compatibility must be tested. Model-free onboarding supports non-AI wellness features. A local SHA-256 receipt detects file changes; it is not a publisher signature or an independently authenticated checksum. Previously imported models need to be removed and reimported.
 
 ## Data and permissions
 
@@ -46,12 +46,18 @@ The model is not bundled. Initial acquisition needs internet access; inference i
 - Optional daily reminders use Android WorkManager and generic notification text. The scheduled time is approximate and may shift with device scheduling or time-zone changes.
 - With a PIN configured, reopening after one minute in the background requires unlock. Private app screens are not composed while locked, screenshots are blocked, and speech recording/playback stop when the app leaves the foreground.
 
+## AI reflections and journal editing
+
+After saving a conversation or journal entry, explicitly request an on-device AI reflection. A weekly mood reflection uses only daily averages and emotion labels, not notes, and is not saved. Rule-based insights remain available without a model. Generated reflections may be inaccurate and are not clinical assessments. Native generation is serialized; stopping UI output does not forcibly interrupt an in-progress native response. Wait for it to finish before starting another response or removing the model.
+
+Journal entries can be edited, including the optional mood score. Editing replaces previous AI-generated insights with a rule-based insight. Exercise history shows explicitly saved exercise records stored in the journal. Changing or removing PIN protection requires the current PIN.
+
 ## Release gates
 
 - Pass the main-branch GitHub Actions Gradle build, lint and unit tests; verify the resulting APK.
 - Test first launch, PIN migration, lock and reauthentication, database failure handling, model import and inference on a physical device.
 - Verify speech offline, Health Connect authorization/revocation, chat persistence, journal writes and authenticated backup/restore across app reinstall.
-- Finish model checksum verification, native generation cancellation, remaining authentication hardening, dedicated exercise history, and any additional opt-in AI features.
+- Verify the official publisher model checksum and physical-device inference compatibility; verify stopped-generation behavior, lock and biometric changes, and AI reflection quality.
 - Complete security and safety testing before production distribution; configure signing outside source control.
 
-No production APK or claim of clinical effectiveness is made.
+A debug APK is available from the successful workflow above. No production APK or claim of clinical effectiveness is made.

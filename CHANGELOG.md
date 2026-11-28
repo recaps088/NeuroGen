@@ -10,6 +10,15 @@ Both agents update this file on every push to develop.
 
 ## [Unreleased]
 
+### Development - 2026-11-28 (debug APK milestone and AI features)
+- Fix splash drawable loading; four successive main CI runs passed compilation, unit tests, lint, privacy checks and debug APK upload through commit 3b86067.
+- Add local SHA-256 model integrity receipts, transfer validation, PIN reauthentication for change/removal, saved exercise history and atomic journal indexing.
+- Serialize native inference and discard stopped UI output without closing an active native engine.
+- Add explicit on-device AI conversation and journal reflections, retaining rule-based alternatives and saving generated text with a label.
+- Add journal editing, optional model-free onboarding, and ephemeral weekly mood reflections from scores and emotion labels only.
+- CI for the new changes and physical-device validation are still required.
+
+
 ### Development - 2026-11-28 (feature development on main)
 - Merge foundation PR #1 into main; enable CI for main pushes and manual dispatch, with debug APK artifacts.
 - Replace obsolete Android SDK setup action with runner SDK installation; first corrected CI run reached Gradle compilation.
